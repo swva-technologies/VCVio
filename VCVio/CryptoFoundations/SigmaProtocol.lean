@@ -238,6 +238,41 @@ theorem perfectlyComplete_iff_evalDist_uniform_challenge_eq_one [SampleableType 
   ⟨fun hc _ _ h => hc.evalDist_uniform_challenge_eq_one h,
     perfectlyComplete_of_evalDist_uniform_challenge_eq_one⟩
 
+/-- Perfect completeness on the pairs of a relation `good`: the honest prover convinces the
+verifier with probability `1` on every challenge, for every `(x, w)` with `good x w`.
+`PerfectlyComplete` is the case `good := rel`. Fiat-Shamir correctness needs it only on the
+support of the key generator (`FiatShamir.perfectlyCorrect_of_perfectlyCompleteOn`). -/
+def PerfectlyCompleteOn [Monad m] [EvalDistSemantics m]
+    (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
+    (good : Stmt → Wit → Bool) : Prop :=
+  ∀ x w, good x w = true → ∀ ω,
+    𝒟[do
+      let (pc, sc) ← σ.commit x w
+      let π ← σ.respond x w sc ω
+      return σ.verify x pc ω π] {true} = 1
+
+/-- `PerfectlyComplete` gives `PerfectlyCompleteOn` for every relation contained in `rel`. -/
+theorem PerfectlyComplete.perfectlyCompleteOn [Monad m] [EvalDistSemantics m]
+    {σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel}
+    (hc : σ.PerfectlyComplete) {good : Stmt → Wit → Bool}
+    (hgood : ∀ x w, good x w = true → rel x w = true) :
+    σ.PerfectlyCompleteOn good :=
+  fun x w hxw => hc x w (hgood x w hxw)
+
+/-- Sampled-challenge form of `PerfectlyCompleteOn` at `m := ProbComp`. -/
+theorem PerfectlyCompleteOn.evalDist_uniform_challenge_eq_one [SampleableType Chal]
+    {σ : ChallengeVerifyProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel}
+    {good : Stmt → Wit → Bool} (hc : σ.PerfectlyCompleteOn good) {x : Stmt} {w : Wit}
+    (h : good x w = true) :
+    𝒟[do
+      let (pc, sc) ← σ.commit x w
+      let ω ← $ᵗ Chal
+      let π ← σ.respond x w sc ω
+      return σ.verify x pc ω π] {true} = 1 :=
+  PerfectlyComplete.evalDist_uniform_challenge_eq_one
+    (σ := (⟨σ.commit, σ.respond, σ.verify⟩ :
+      ChallengeVerifyProtocol ProbComp Stmt Wit Commit PrvState Chal Resp good)) hc h
+
 end complete
 
 end ChallengeVerifyProtocol
@@ -343,6 +378,30 @@ this is relative to the chosen `MonadLiftT ProbComp m`. -/
 def PerfectHVZK (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (simTranscript : Stmt → m (Commit × Chal × Resp)) : Prop :=
   ∀ x w, rel x w = true → σ.realTranscript x w =ᵈ simTranscript x
+
+/-- Honest-verifier zero-knowledge on the pairs of a relation `good`, with error `ζ_zk`: for
+every `(x, w)` with `good x w`, the honest transcript is within total variation distance `ζ_zk` of
+`simTranscript x`. `HVZK` is the case `good := rel`.
+
+The Fiat-Shamir CMA-to-NMA reduction simulates signing only for keys that the key generator
+outputs, so it needs `HVZKOn` for the generator's support and nothing more. This matters when
+special soundness extracts into a relation weaker than the one that the honest prover needs,
+as for multi-key group-action protocols, where two accepting transcripts yield only a relation
+between two public keys. -/
+def HVZKOn (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
+    (good : Stmt → Wit → Bool) (simTranscript : Stmt → m (Commit × Chal × Resp))
+    (ζ_zk : ℝ≥0∞) : Prop :=
+  ∀ x w, good x w = true →
+    letI : MeasurableSpace (Commit × Chal × Resp) := ⊤
+    measureETVDist (σ.realTranscript x w) (simTranscript x) ≤ ζ_zk
+
+/-- `HVZK` gives `HVZKOn` for every relation contained in `rel`. -/
+theorem HVZK.hvzkOn {σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel}
+    {simTranscript : Stmt → m (Commit × Chal × Resp)} {ζ_zk : ℝ≥0∞}
+    (h : σ.HVZK simTranscript ζ_zk) {good : Stmt → Wit → Bool}
+    (hgood : ∀ x w, good x w = true → rel x w = true) :
+    σ.HVZKOn good simTranscript ζ_zk :=
+  fun x w hxw => h x w (hgood x w hxw)
 
 /-- The perfect HVZK property is equivalent to the approximate HVZK property with `ζ_zk = 0`. -/
 @[grind =]

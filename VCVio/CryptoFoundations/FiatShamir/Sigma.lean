@@ -429,11 +429,11 @@ private lemma perfectlyCorrect_evalDist_eq [SampleableType Chal] (msg : M) :
   simp_rw [hro_hit, StateT.run'_pure']
 
 open scoped Classical in
-/-- If the Σ-protocol is perfectly complete, the Fiat-Shamir signature scheme is perfectly
-complete in the random-oracle model: for every message, the run of key generation, signing and
-verification under `runtime M` accepts with probability `1`. -/
-theorem perfectlyCorrect [SampleableType Chal]
-    (hc : σ.PerfectlyComplete) :
+/-- If the Σ-protocol is perfectly complete on generated key pairs, the Fiat-Shamir signature
+scheme is perfectly complete in the random-oracle model: for every message, the run of key
+generation, signing and verification under `runtime M` accepts with probability `1`. -/
+theorem perfectlyCorrect_of_perfectlyCompleteOn [SampleableType Chal]
+    (hc : σ.PerfectlyCompleteOn hr.supportRel) :
     SignatureAlg.PerfectlyComplete
       (FiatShamir.inROM σ hr M)
       (runtime M) := by
@@ -446,7 +446,7 @@ theorem perfectlyCorrect [SampleableType Chal]
   · intro x
     rcases x with ⟨pk, sk⟩
     by_cases hx : (pk, sk) ∈ support hr.gen
-    · have hrel : rel pk sk = true := hr.gen_sound pk sk hx
+    · have hrel : hr.supportRel pk sk = true := (hr.supportRel_eq_true_iff pk sk).mpr hx
       simpa [← OracleComp.ProgramLogic.propInd_eq_ite, hx] using
         (OracleComp.ProgramLogic.triple_prEvent_eq_one
           (oa := do
@@ -466,6 +466,16 @@ theorem perfectlyCorrect [SampleableType Chal]
             let s ← σ.respond pk sk e r
             pure (σ.verify pk c r s))
           (post := fun y => if y = true then 1 else 0))
+
+/-- If the Σ-protocol is perfectly complete, the Fiat-Shamir signature scheme is perfectly
+complete in the random-oracle model; see `perfectlyCorrect_of_perfectlyCompleteOn`. -/
+theorem perfectlyCorrect [SampleableType Chal]
+    (hc : σ.PerfectlyComplete) :
+    SignatureAlg.PerfectlyComplete
+      (FiatShamir.inROM σ hr M)
+      (runtime M) :=
+  perfectlyCorrect_of_perfectlyCompleteOn σ hr M
+    (hc.perfectlyCompleteOn fun _ _ => hr.rel_of_supportRel)
 
 end correctness
 

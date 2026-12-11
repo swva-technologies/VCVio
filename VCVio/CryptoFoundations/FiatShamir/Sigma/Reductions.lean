@@ -64,7 +64,7 @@ charged to the simulation. -/
 theorem unforgeableAdvantage_le_cmaSim_add
     [DecidableEq M] [DecidableEq Commit] [SampleableType Chal]
     (simTranscript : Stmt → ProbComp (Commit × Chal × Resp))
-    (ζ_zk : ℝ≥0∞) (hHVZK : σ.HVZK simTranscript ζ_zk)
+    (ζ_zk : ℝ≥0∞) (hHVZK : σ.HVZKOn hr.supportRel simTranscript ζ_zk)
     (β : ℝ≥0∞) (hPredSim : σ.simCommitPredictability simTranscript β)
     (adv : SignatureAlg.UnforgeableAdversary (FiatShamir.inROM σ hr M))
     (qS qH : ℕ)
@@ -105,7 +105,7 @@ theorem cma_to_nma_advantage_bound
     [DecidableEq M] [DecidableEq Commit] [Inhabited Chal] [SampleableType Chal]
     (simTranscript : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk : ℝ≥0∞)
-    (hHVZK : σ.HVZK simTranscript ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simTranscript ζ_zk)
     (β : ℝ≥0∞)
     (hPredSim : σ.simCommitPredictability simTranscript β)
     (adv : SignatureAlg.UnforgeableAdversary
