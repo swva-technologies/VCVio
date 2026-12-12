@@ -70,7 +70,8 @@ theorem unforgeableAdvantage_le_simulatedCma {F G M : Type}
   have hQ := fun pk => A.toUnforgeableAdversary_queryBound g pk qS qH (hS pk) (hH pk)
   have h := FiatShamir.unforgeableAdvantage_le_cmaSim_add
     (sigma F G g) (dlogGenerable F g) M (simTranscript F G g) 0
-    ((ChallengeVerifyProtocol.perfectHVZK_iff_hvzk_zero _ _).mp (sigma_hvzk F G g))
+    (((ChallengeVerifyProtocol.perfectHVZK_iff_hvzk_zero _ _).mp (sigma_hvzk F G g)).hvzkOn
+      fun _ _ h => (dlogGenerable F g).rel_of_supportRel h)
     (Fintype.card F : ℝ≥0∞)⁻¹ (sigma_simCommitPredictability F G g hg)
     (A.toUnforgeableAdversary g) qS qH hQ
   simp only [mul_zero, zero_add] at h

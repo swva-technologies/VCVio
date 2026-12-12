@@ -9,6 +9,8 @@ keypair invariant `CmaData.Valid` is now used at `rel := hr.supportRel`.
 These take `hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk`:
 
 - `FiatShamir.cma_to_nma_advantage_bound`
+- `FiatShamir.unforgeableAdvantage_le_cmaSim_add` (the Schnorr AGM simulation bound in
+  `VCVio/Schemes/Schnorr/AGM/Simulation.lean` migrates as below)
 - `FiatShamir.Stateful.signedFreshAdv_H3_bound` and the other `Stateful.Chain.Reduction`
   theorems that took `σ.HVZK`
 - `FiatShamir.Stateful.cmaReal_cmaSim_measureETVDist_sign_le_cmaSignEpsCore_of_valid`,
