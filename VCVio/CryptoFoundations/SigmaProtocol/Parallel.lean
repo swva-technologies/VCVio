@@ -34,9 +34,9 @@ half in which the two challenges differ.
 
 At `m := ProbComp`, each construction preserves perfect completeness, unique responses, special
 soundness and perfect HVZK, with simulators `unitTranscript`, `prodTranscript`, `mapTranscript`
-and `parallelTranscript`. Commitment predictability bounds multiply under `prod`, so `t` copies
+and `parallelTranscript`. Commitment predictability bounds multiply under `prod`. So `t` copies
 of a protocol with predictability `β` have predictability `β ^ t`
-(`ChallengeVerifyProtocol.simCommitPredictability_parallel`), while the challenge space
+(`ChallengeVerifyProtocol.simCommitPredictability_parallel`). The challenge space
 `Fin t → Chal` has `|Chal| ^ t` elements. These are the two quantities in the Fiat-Shamir
 bound.
 
@@ -95,8 +95,9 @@ def map [Functor m] (σ : ChallengeVerifyProtocol m Stmt Wit C P Ch R rel)
   respond x w s c := eR <$> σ.respond x w (eP.symm s) (eCh.symm c)
   verify x y c r := σ.verify x (eC.symm y) (eCh.symm c) (eR.symm r)
 
-/-- `t` copies of `σ` on the same statement and witness, with commitments, prover states,
-challenges and responses indexed by `Fin t`; the verifier accepts when every copy accepts.
+/-- `t` copies of `σ` on the same statement and witness. Commitments, prover states,
+challenges and responses are indexed by `Fin t`, and the verifier accepts when every copy
+accepts.
 Zero copies is `unit`, and `t + 1` copies are `σ` beside `t` copies, transported along
 `Fin.consEquiv`. -/
 @[expose]
@@ -255,8 +256,8 @@ theorem simCommitPredictability_unit :
       |>.simCommitPredictability unitTranscript 1 :=
   fun _ _ => prEvent_le_one _
 
-/-- Reordering independent draws: the honest run of a product, which draws both commitments,
-then both challenges, then both responses, has the distribution of the first protocol's run
+/-- Reordering independent draws. The honest run of a product draws both commitments, then
+both challenges, then both responses. It has the distribution of the first protocol's run
 followed by the second's. -/
 private theorem evalDistEq_interleave {α₁ α₂ β₁ β₂ γ₁ γ₂ δ : Type}
     (c₁ : ProbComp α₁) (c₂ : ProbComp α₂) (u₁ : ProbComp β₁) (u₂ : ProbComp β₂)

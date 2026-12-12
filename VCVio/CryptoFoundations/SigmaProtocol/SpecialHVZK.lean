@@ -11,12 +11,12 @@ public import VCVio.CryptoFoundations.SigmaProtocol.Parallel
 /-!
 # Special HVZK and restricted challenge sets
 
-A protocol has special honest-verifier zero-knowledge when a simulator, given the statement and
-the challenge, reproduces the joint distribution of the honest commitment and the honest
+A protocol has special honest-verifier zero-knowledge when a simulator is given the statement and
+the challenge. It must reproduce the joint distribution of the honest commitment and the honest
 response to that challenge. Perfect HVZK for the uniform challenge follows from it, and so does
 perfect HVZK for challenges drawn from any other distribution. In particular it gives perfect
-HVZK for `ChallengeVerifyProtocol.restrictChallenges`, which draws the challenge uniformly from a
-subset such as the fixed-weight challenge vectors of LESS and MEDS.
+HVZK for `ChallengeVerifyProtocol.restrictChallenges`. That protocol draws the challenge
+uniformly from a subset, such as the fixed-weight challenge vectors of LESS and MEDS.
 
 ## Main definitions
 
@@ -62,9 +62,9 @@ def honestCommitResponse [Monad m]
   let π ← σ.respond x w p.2 c
   pure (p.1, π)
 
-/-- Special honest-verifier zero-knowledge: for every valid statement-witness pair and every
-challenge `c`, the honest commitment and response to `c` are distributed as `S x c`, which sees
-only the statement and the challenge. -/
+/-- Special honest-verifier zero-knowledge. For every valid statement-witness pair and every
+challenge `c`, the honest commitment and response to `c` are distributed as `S x c`. The
+simulator `S` sees only the statement and the challenge. -/
 def SpecialHVZK [Monad m] [EvalDistSemantics m]
     (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (S : Stmt → Chal → m (Commit × Resp)) : Prop :=
@@ -99,8 +99,8 @@ variable {Commit PrvState Chal Resp C : Type} [SampleableType C]
   {S : Stmt → Chal → ProbComp (Commit × Resp)}
 
 /-- With special HVZK, the protocol restricted to challenges `encode c`, for `c` uniform in
-`C`, is perfectly HVZK. The honest run draws the commitment before the challenge; the two
-draws are independent and can be swapped, and the rest is the special simulator at
+`C`, is perfectly HVZK. The honest run draws the commitment before the challenge. The two
+draws are independent and can be swapped. The rest is the special simulator at
 `encode c`. -/
 theorem SpecialHVZK.restrictChallenges (h : σ.SpecialHVZK S) (encode : C → Chal) :
     (σ.restrictChallenges encode).PerfectHVZK (restrictTranscript S encode) := by
