@@ -65,6 +65,7 @@ def honestCommitResponse [Monad m]
 /-- Special honest-verifier zero-knowledge. For every valid statement-witness pair and every
 challenge `c`, the honest commitment and response to `c` are distributed as `S x c`. The
 simulator `S` sees only the statement and the challenge. -/
+@[expose]
 def SpecialHVZK [Monad m] [EvalDistSemantics m]
     (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (S : Stmt → Chal → m (Commit × Resp)) : Prop :=
@@ -73,6 +74,7 @@ def SpecialHVZK [Monad m] [EvalDistSemantics m]
 /-- Special commitment predictability: for every statement and every challenge, no commitment
 of `S` has probability above `β`. As for `simCommitPredictability`, the protocol argument is
 present only for field notation. -/
+@[expose]
 def specialSimCommitPredictability [Monad m] [EvalDistSemantics m]
     (_σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (S : Stmt → Chal → m (Commit × Resp)) (β : ℝ≥0∞) : Prop :=
