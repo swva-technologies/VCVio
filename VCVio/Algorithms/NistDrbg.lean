@@ -54,13 +54,16 @@ structure State where
   return ⟨a⟩
 
 /-- `n` successive counter blocks after `v`, encrypted under the AES-256 key schedule `w`,
-and the last counter. -/
-@[expose] def counterBlocks (w : Array UInt8) (v : ByteArray) : Nat → ByteArray × ByteArray
-  | 0 => (ByteArray.empty, v)
-  | n + 1 =>
-    let v' := increment v
-    let (rest, v'') := counterBlocks w v' n
-    (encryptWithSchedule .aes256 w v' ++ rest, v'')
+and the last counter. The blocks are appended in order to one accumulator, so the output
+is built in time linear in `n`. -/
+@[expose] def counterBlocks (w : Array UInt8) (v : ByteArray) (n : Nat) :
+    ByteArray × ByteArray := Id.run do
+  let mut out := ByteArray.emptyWithCapacity (16 * n)
+  let mut v := v
+  for _ in [0:n] do
+    v := increment v
+    out := out ++ encryptWithSchedule .aes256 w v
+  return (out, v)
 
 /-- AES256_CTR_DRBG_Update: three counter blocks, XOR-ed with the provided 48 bytes if
 any, become the new key (first 32 bytes) and counter (last 16 bytes). -/
