@@ -88,6 +88,19 @@ cache hits and misses, and the corresponding extraction budgets.
 transports perfect completeness and unique responses along any challenge map, and special
 soundness along an injective map. The retained commitment simulator does not by itself certify
 the distribution of full transcripts after changing the challenge policy.
+[`VCVio/CryptoFoundations/SigmaProtocol/SpecialHVZK.lean`](../../VCVio/CryptoFoundations/SigmaProtocol/SpecialHVZK.lean)
+supplies that certificate generically: a simulator that is given the challenge (special HVZK)
+yields perfect HVZK for the protocol restricted along any map, noninjective ones included.
+
+## Products And Parallel Repetition
+
+[`VCVio/CryptoFoundations/SigmaProtocol/Parallel.lean`](../../VCVio/CryptoFoundations/SigmaProtocol/Parallel.lean)
+builds side-by-side products of two protocols, transport along equivalences of the message
+types, and `t`-fold parallel repetition with messages indexed by `Fin t`. Each construction
+preserves perfect completeness, unique responses, special soundness and perfect HVZK. The
+commitment predictability of `t` copies is `β ^ t` for a protocol with predictability `β`.
+`SpecialHVZK.lean` proves the same preservation for special HVZK, so a parallel protocol with
+a restricted challenge set, such as fixed-weight challenges, is perfectly HVZK.
 
 [`VCVio/Schemes/Schnorr/ChallengeRestriction.lean`](../../VCVio/Schemes/Schnorr/ChallengeRestriction.lean)
 proves equality of the honest and simulated transcript measures for the actual restricted

@@ -357,6 +357,8 @@ public import VCVio.CryptoFoundations.SecExp.Measure
 public import VCVio.CryptoFoundations.SeededFork
 public import VCVio.CryptoFoundations.SigmaProtocol
 public import VCVio.CryptoFoundations.SigmaProtocol.ChallengeRestriction
+public import VCVio.CryptoFoundations.SigmaProtocol.Parallel
+public import VCVio.CryptoFoundations.SigmaProtocol.SpecialHVZK
 public import VCVio.CryptoFoundations.SignatureAlg
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.CostMap

@@ -17,8 +17,9 @@ the original protocol on the encoded challenge. The commitment algorithm is unch
 Perfect completeness and unique responses carry over for every `encode`. Special soundness
 carries over when `encode` is injective, since the original extractor needs distinct original
 challenges. The file states nothing about HVZK: the restricted protocol draws its challenge
-from a different distribution, and a transcript simulator for it needs a separate argument. The
-restriction and the preservation theorems hold in any participants' monad `m`.
+from a different distribution, and a transcript simulator for it needs a separate argument;
+`ChallengeVerifyProtocol.SpecialHVZK.restrictChallenges` gives one from a special HVZK
+simulator. The restriction and the preservation theorems hold in any participants' monad `m`.
 
 ## Main definitions
 
