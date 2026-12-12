@@ -5,6 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
+import VCVioTest.Algorithms.BlockCipher
 import VCVioTest.Algorithms.Hash
 import VCVioTest.PointerChainPuzzle.LeanSeal
 import VCVioTest.PointerChainPuzzle.LeanSealEnvelope
@@ -13,9 +14,10 @@ import VCVioTest.PointerChainPuzzle.LeanSealEnvelope
 
 public section
 
-/-- Run the pure algorithm tests and the leanSeal puzzle and envelope known answers, without a
-native backend. -/
+/-- Run the pure hash and block-cipher tests and the leanSeal puzzle and envelope known
+answers, without a native backend. -/
 def main : IO Unit := do
   VCVioTest.Algorithms.Hash.run
+  VCVioTest.Algorithms.BlockCipher.run
   VCVioTest.LeanSeal.run
   VCVioTest.LeanSealEnvelope.run

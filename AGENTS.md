@@ -70,8 +70,10 @@ See the [repository ownership map](docs/design/repository-layout.md) for placeme
 build boundaries and the staged consolidation.
 
 - `VCVio/`: generic oracle-computation framework, program logic, crypto abstractions, and generic reductions.
-- `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations;
-  their independent regressions run with `lake exe algorithm_tests`.
+- `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations,
+  Rijndael block encryption (AES-128, AES-192, AES-256 and Rijndael-256-256) and the AES-256
+  counter-mode generator of the NIST known-answer-test harness; their independent regressions
+  run with `lake exe algorithm_tests`.
 - `ToMathlib/`: local Mathlib-facing utilities and lemmas intended to remain below the framework layer.
 - `Extern/`: native FFI surface — the `@[extern]` bindings (SHA-3/SHAKE, ML-KEM, ML-DSA, Falcon) and the FFI-backed concrete instances that reach them. No proof library may import it; the backing `extern_lib`s become empty stubs when `third_party/` submodules are absent.
 - `LatticeCrypto/`: lattice-specific algebra, hardness assumptions, scheme definitions, security theorems, and concrete implementations.

@@ -80,8 +80,10 @@ build boundaries and the staged consolidation.
 - `VCVio/` contains the oracle-computation framework, probability semantics, program logic, and generic crypto abstractions.
 - [VCVioFrontier](VCVioFrontier/README.md) is the optional package connecting VCVio's security games
   to probabilistic Turing machines through PolyFun's polynomial interfaces and free programs.
-- `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations;
-  their independent regressions run with `lake exe algorithm_tests`.
+- `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations,
+  Rijndael block encryption (AES-128, AES-192, AES-256 and Rijndael-256-256) and the AES-256
+  counter-mode generator of the NIST known-answer-test harness; their independent regressions
+  run with `lake exe algorithm_tests`.
 - `LatticeCrypto/` contains lattice algebra, hardness assumptions, ML-DSA, ML-KEM, Falcon, and their concrete implementations.
 - `Extern/` contains the native FFI surface: the `@[extern]` bindings and the FFI-backed concrete instances. Its `extern_lib`s build as empty stubs when the `third_party/` submodules are absent.
 - `HashSig/` contains the SLH-DSA algorithms, FIPS 205 component proofs, byte codecs and classical random-oracle security proofs. The library instantiates all twelve FIPS parameter sets. The construction guide maps Algorithms 1–25 to their Lean owners and tests. [SLH-DSA guide](docs/agents/slh-dsa.md)

@@ -106,6 +106,13 @@ The former SLH-DSA hash namespaces move to `VCVio.Algorithms.Sha2` and
 functions `bsig0Sha512`, `bsig1Sha512`, `ssig0Sha512`, `ssig1Sha512`, `hmacKey0Sha512`.
 SLH-DSA adapters remain in HashSig and consume these implementations directly.
 
+`VCVio.Algorithms.Rijndael` owns forward Rijndael encryption for every block and key length of
+4, 6 or 8 words (AES-128, AES-192, AES-256 and Rijndael-256-256), with the key schedule
+separate from the rounds. `VCVio.Algorithms.NistDrbg` is the AES-256 counter-mode generator of
+the NIST post-quantum submission harness, which known-answer tests use to draw seeds and
+messages. Their regressions are inline in `VCVioTest/Algorithms/BlockCipher.lean` and cite their
+sources beside the assertions.
+
 `lake exe algorithm_tests` runs the pure regressions and checks the pinned shared corpus in
 `VCVioTest/Algorithms/HashVectors/`. It also runs the leanSeal known-answer tests against the
 vendored vectors in `VCVioTest/PointerChainPuzzle/LeanSealVectors/`. `slhdsa_primitive_tests` checks the scheme's address

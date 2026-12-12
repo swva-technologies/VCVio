@@ -8,7 +8,9 @@ public import VCVio.Algorithms.IndexedChain.Witnesses
 public import VCVio.Algorithms.Keccak
 public import VCVio.Algorithms.Keccak.Lanes
 public import VCVio.Algorithms.KeccakPrefix
+public import VCVio.Algorithms.NistDrbg
 public import VCVio.Algorithms.RadixEncoding
+public import VCVio.Algorithms.Rijndael
 public import VCVio.Algorithms.Sha2
 public import VCVio.CryptoFoundations.AKE.UAKE.Defs
 public import VCVio.CryptoFoundations.AKE.UAKE.Party
