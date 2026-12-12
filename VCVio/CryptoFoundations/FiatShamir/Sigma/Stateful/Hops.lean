@@ -131,14 +131,14 @@ structure CmaH3StepFacts
   /-- The real game preserves keypair validity while bad is false. -/
   preservesValid :
     (cmaReal M Commit Chal σ hr).PreservesNoBadInvariant
-      (CmaData.Valid (rel := rel))
+      (CmaData.Valid (rel := hr.supportRel))
   /-- Signing queries are close by the state-dependent H3 loss. -/
   stepTvCostly :
     ∀ (t : (cmaSpec M Commit Chal Resp Stmt).Domain),
       cmaH3Costly (M := M) (Commit := Commit) (Chal := Chal)
         (Resp := Resp) (Stmt := Stmt) t →
       ∀ (s : CmaData M Commit Chal Stmt Wit),
-        CmaData.Valid (rel := rel) s →
+        CmaData.Valid (rel := hr.supportRel) s →
           letI : MeasurableSpace ((cmaSpec M Commit Chal Resp Stmt).Range t ×
             CmaData M Commit Chal Stmt Wit × Bool) := ⊤
           measureETVDist
@@ -213,7 +213,7 @@ private theorem cmaReal_step_normal_form
     (z : (cmaSpec M Commit Chal Resp Stmt).Range t × CmaState M Commit Chal Stmt Wit)
     (hz : z ∈ support (((cmaReal M Commit Chal σ hr) t).run p)) :
     z.2.2 = p.2 ∧
-    (CmaData.Valid (rel := rel) p.1 → CmaData.Valid (rel := rel) z.2.1) ∧
+    (CmaData.Valid (rel := hr.supportRel) p.1 → CmaData.Valid (rel := hr.supportRel) z.2.1) ∧
     QueryCache.enncard z.2.1.2.1 ≤ QueryCache.enncard p.1.2.1 +
       (if cmaH3Costly (M := M) (Commit := Commit) (Chal := Chal)
             (Resp := Resp) (Stmt := Stmt) t ∨
@@ -249,13 +249,13 @@ private theorem cmaReal_step_normal_form
           simp only [hcache, support_bind, Set.mem_iUnion, exists_prop, support_pure,
             Set.mem_singleton_iff] at hrest
           obtain ⟨ch, _, π, _, rfl⟩ := hrest
-          exact ⟨rfl, fun _ => hr.gen_sound pk_sk.1 pk_sk.2 hgen,
+          exact ⟨rfl, fun _ => (hr.supportRel_eq_true_iff _ _).mpr hgen,
             QueryCache.enncard_cacheQuery_le cache (m, i.1) ch⟩
       | some ch =>
           simp only [hcache, support_bind, Set.mem_iUnion, support_pure,
             Set.mem_singleton_iff, exists_prop] at hrest
           obtain ⟨π, _, rfl⟩ := hrest
-          exact ⟨rfl, fun _ => hr.gen_sound pk_sk.1 pk_sk.2 hgen, le_self_add⟩
+          exact ⟨rfl, fun _ => (hr.supportRel_eq_true_iff _ _).mpr hgen, le_self_add⟩
     · simp only [support_bind, Set.mem_iUnion, exists_prop] at hz
       obtain ⟨i, _, hrest⟩ := hz
       cases hcache : cache (m, i.1) with
@@ -276,7 +276,7 @@ private theorem cmaReal_step_normal_form
     · simp only [support_bind, Set.mem_iUnion, support_pure, Set.mem_singleton_iff,
         exists_prop] at hz
       obtain ⟨pk_sk, hgen, rfl⟩ := hz
-      exact ⟨rfl, fun _ => hr.gen_sound pk_sk.1 pk_sk.2 hgen, by simp⟩
+      exact ⟨rfl, fun _ => (hr.supportRel_eq_true_iff _ _).mpr hgen, by simp⟩
     · simp only [support_pure, Set.mem_singleton_iff] at hz
       subst z
       exact ⟨rfl, fun h => by simpa [CmaData.Valid] using h, by simp⟩
@@ -325,10 +325,10 @@ theorem cmaReal_valid_preserved
     (hr : GenerableRelation Stmt Wit rel)
     (t : (cmaSpec M Commit Chal Resp Stmt).Domain)
     (p : CmaState M Commit Chal Stmt Wit)
-    (hpvalid : CmaData.Valid (rel := rel) p.1)
+    (hpvalid : CmaData.Valid (rel := hr.supportRel) p.1)
     (z : (cmaSpec M Commit Chal Resp Stmt).Range t × CmaState M Commit Chal Stmt Wit)
     (hz : z ∈ support (((cmaReal M Commit Chal σ hr) t).run p)) :
-    CmaData.Valid (rel := rel) z.2.1 :=
+    CmaData.Valid (rel := hr.supportRel) z.2.1 :=
   (cmaReal_step_normal_form M Commit Chal σ hr t p z hz).2.1 hpvalid
 
 /-- The real CMA handler preserves keypair validity while bad is false. -/
@@ -336,7 +336,7 @@ theorem cmaReal_preserves_valid
     (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel)
     (hr : GenerableRelation Stmt Wit rel) :
     (cmaReal M Commit Chal σ hr).PreservesNoBadInvariant
-      (CmaData.Valid (rel := rel)) := by
+      (CmaData.Valid (rel := hr.supportRel)) := by
   intro t p _ hpvalid z hz
   exact cmaReal_valid_preserved M Commit Chal σ hr t p hpvalid z hz
 
@@ -626,7 +626,7 @@ private lemma cmaRealSignGhostOut_eq_cmaSimSignPublicOut_of_not_bad
 private lemma cmaSignKeySource_sound
     (hr : GenerableRelation Stmt Wit rel)
     (s : CmaData M Commit Chal Stmt Wit)
-    (hvalid : CmaData.Valid (rel := rel) s)
+    (hvalid : CmaData.Valid (rel := hr.supportRel) s)
     (key : Stmt × Wit)
     (hkey : key ∈ support (cmaSignKeySource M Commit Chal hr s)) :
     rel key.1 key.2 = true := by
@@ -636,7 +636,7 @@ private lemma cmaSignKeySource_sound
       exact hr.gen_sound key.1 key.2 hkey
   | some keypair =>
       obtain rfl : key = keypair := by simpa [cmaSignKeySource] using hkey
-      simpa [CmaData.Valid] using hvalid
+      exact hr.rel_of_supportRel (by simpa [CmaData.Valid] using hvalid)
 
 private lemma cmaRealSignGhost_public_evalDistEq_publicDist [SampleableType Chal]
     (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel)
@@ -664,9 +664,9 @@ private lemma cmaSignPublicDist_measureETVDist_le_hvzk [SampleableType Chal]
     (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel)
     (hr : GenerableRelation Stmt Wit rel)
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
-    (ζ_zk : ℝ≥0∞) (hHVZK : σ.HVZK simT ζ_zk)
+    (ζ_zk : ℝ≥0∞) (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (s : CmaData M Commit Chal Stmt Wit)
-    (hvalid : CmaData.Valid (rel := rel) s) :
+    (hvalid : CmaData.Valid (rel := hr.supportRel) s) :
     letI : MeasurableSpace (CmaSignPublic Stmt Wit Commit Chal Resp) := ⊤
     measureETVDist
       (cmaRealSignPublicDist M Commit Chal σ hr s)
@@ -675,7 +675,7 @@ private lemma cmaSignPublicDist_measureETVDist_le_hvzk [SampleableType Chal]
   let : MeasurableSpace (Commit × Chal × Resp) := ⊤
   let : MeasurableSpace (Stmt × Wit) := ⊤
   -- A fixed keypair's public transcript is a post-processing of its HVZK transcript.
-  have hkey : ∀ key : Stmt × Wit, rel key.1 key.2 = true →
+  have hkey : ∀ key : Stmt × Wit, hr.supportRel key.1 key.2 = true →
       measureETVDist (cmaSignPublicOfTranscript key.1 key.2 <$> σ.realTranscript key.1 key.2)
         (cmaSignPublicOfTranscript key.1 key.2 <$> simT key.1) ≤ ζ_zk := fun key hrel =>
     (measureETVDist_map_le _ _ _ Measurable.of_discrete).trans (hHVZK key.1 key.2 hrel)
@@ -689,7 +689,7 @@ private lemma cmaSignPublicDist_measureETVDist_le_hvzk [SampleableType Chal]
       refine (measureETVDist_bind_bind_le_lintegral _ _ _ Measurable.of_discrete
         Measurable.of_discrete (fun _ => ζ_zk)
         (OracleComp.ae_evalDist_of_forall_mem_support _ fun key hkeygen =>
-          hkey key (hr.gen_sound key.1 key.2 hkeygen))).trans ?_
+          hkey key ((hr.supportRel_eq_true_iff _ _).mpr hkeygen))).trans ?_
       rw [MeasureTheory.lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one]
 
 private lemma simTranscript_cacheHit_prob_le_roCacheCount_mul
@@ -849,10 +849,10 @@ theorem cmaReal_cmaSim_measureETVDist_sign_le_cmaSignEpsCore_of_valid
     (hr : GenerableRelation Stmt Wit rel)
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk β : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (hCommit : σ.simCommitPredictability simT β)
     (m : M) (s : CmaData M Commit Chal Stmt Wit)
-    (hvalid : CmaData.Valid (rel := rel) s) :
+    (hvalid : CmaData.Valid (rel := hr.supportRel) s) :
     letI : MeasurableSpace ((Commit × Resp) × CmaData M Commit Chal Stmt Wit × Bool) := ⊤
     measureETVDist
       (((cmaReal M Commit Chal σ hr) (CmaQuery.sign m)).run (s, false))
@@ -889,13 +889,13 @@ theorem cmaReal_cmaSim_measureETVDist_costly_le_cmaSignEpsCore_of_valid
     (hr : GenerableRelation Stmt Wit rel)
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk β : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (hCommit : σ.simCommitPredictability simT β)
     (t : (cmaSpec M Commit Chal Resp Stmt).Domain)
     (ht : cmaH3Costly (M := M) (Commit := Commit) (Chal := Chal)
       (Resp := Resp) (Stmt := Stmt) t)
     (s : CmaData M Commit Chal Stmt Wit)
-    (hvalid : CmaData.Valid (rel := rel) s) :
+    (hvalid : CmaData.Valid (rel := hr.supportRel) s) :
     letI : MeasurableSpace ((cmaSpec M Commit Chal Resp Stmt).Range t ×
       CmaData M Commit Chal Stmt Wit × Bool) := ⊤
     measureETVDist
@@ -915,7 +915,7 @@ theorem cmaH3StepFacts_of_hvzk_predictability
     (hr : GenerableRelation Stmt Wit rel)
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk β : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (hCommit : σ.simCommitPredictability simT β) :
     CmaH3StepFacts M Commit Chal σ hr simT ζ_zk β where
   preservesValid := cmaReal_preserves_valid M Commit Chal σ hr
@@ -946,7 +946,7 @@ theorem cmaReal_cmaSim_advantage_le_H3_bound_of_expectedQuerySlack
       (h₀ := cmaReal M Commit Chal σ hr)
       (h₁ := cmaSim M Commit Chal hr simT)
       (s_init := cmaDataInit M Commit Chal Stmt Wit)
-      (Inv := CmaData.Valid (rel := rel))
+      (Inv := CmaData.Valid (rel := hr.supportRel))
       (chargedQuery := cmaH3Costly (M := M) (Commit := Commit) (Chal := Chal)
         (Resp := Resp) (Stmt := Stmt))
       (querySlack := cmaSignEpsCore M Commit Chal ζ_zk β)
@@ -974,7 +974,7 @@ theorem cmaReal_cmaSim_advantage_le_H3_bound
     (hr : GenerableRelation Stmt Wit rel)
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk β : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (hCommit : σ.simCommitPredictability simT β)
     (A : OracleComp (cmaSpec M Commit Chal Resp Stmt) Bool)
     {qS qH : ℕ}

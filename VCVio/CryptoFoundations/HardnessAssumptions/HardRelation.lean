@@ -44,6 +44,25 @@ structure GenerableRelation
   /-- Every pair in the support of `gen` satisfies the relation `r`. -/
   gen_sound (x : X) (w : W) : (x, w) ∈ support gen → r x w
 
+/-- The relation "`(x, w)` is a possible output of the generator", as a `Bool` (decided
+classically). It is contained in `r` by `gen_sound`. Security reductions that only ever use
+generated key pairs can assume properties on this relation instead of on all of `r`. -/
+noncomputable def GenerableRelation.supportRel {X W : Type} {r : X → W → Bool}
+    (hr : GenerableRelation X W r) (x : X) (w : W) : Bool := by
+  classical exact decide ((x, w) ∈ support hr.gen)
+
+@[simp]
+theorem GenerableRelation.supportRel_eq_true_iff {X W : Type} {r : X → W → Bool}
+    (hr : GenerableRelation X W r) (x : X) (w : W) :
+    hr.supportRel x w = true ↔ (x, w) ∈ support hr.gen := by
+  classical simp [GenerableRelation.supportRel]
+
+/-- Generated pairs satisfy the relation: `supportRel` is contained in `r`. -/
+theorem GenerableRelation.rel_of_supportRel {X W : Type} {r : X → W → Bool}
+    (hr : GenerableRelation X W r) {x : X} {w : W} (h : hr.supportRel x w = true) :
+    r x w = true :=
+  hr.gen_sound x w ((hr.supportRel_eq_true_iff x w).mp h)
+
 /-- The hard-relation experiment. It samples `(x, w)` from `hr.gen`, runs the adversary on the
 instance `x` alone and returns `r x w'` for the adversary's output `w'`. The adversary wins when
 the experiment returns `true`; its success probability is the probability of `true`. The

@@ -59,7 +59,32 @@ fork advantage is `Fork.advantage σ hr M B qH` at slot parameter `qH`. The
 wrapped adversary `B` issues `qH + 1` random-oracle queries (the source's `qH`
 plus an appended verifier-point query); the framework's `Fin (qH + 1)`
 indexing in `Fork.forkPoint qH` provides the matching `qH + 1` forkable slots.
-This step is independent of special soundness and the forking lemma. -/
+This step is independent of special soundness and the forking lemma.
+
+The simulation only ever signs under generated keys, so HVZK is needed only on the support of
+`hr.gen` (`σ.HVZKOn hr.supportRel`). `euf_cma_to_nma` is the special case that assumes HVZK on
+all of `rel`. -/
+theorem euf_cma_to_nma_of_hvzkOn
+    [DecidableEq M] [DecidableEq Commit] [Inhabited Chal] [SampleableType Chal]
+    (simTranscript : Stmt → ProbComp (Commit × Chal × Resp))
+    (ζ_zk : ℝ≥0∞)
+    (hHVZK : σ.HVZKOn hr.supportRel simTranscript ζ_zk)
+    (β : ℝ≥0∞)
+    (hPredSim : σ.simCommitPredictability simTranscript β)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (FiatShamir.inROM σ hr M))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, signHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
+      (S' := Commit × Resp) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (runtime M) adv ≤
+      Fork.advantage σ hr M (cmaToNmaAdv σ hr M simTranscript adv) qH +
+        (qS : ℝ≥0∞) * ζ_zk +
+        (qS : ℝ≥0∞) * (qS + qH) * β :=
+  cma_to_nma_advantage_bound σ hr M simTranscript ζ_zk hHVZK β hPredSim adv qS qH hQ
+
+omit [SampleableType Wit] in
+/-- **CMA-to-NMA reduction via HVZK simulation**, assuming HVZK on every pair of `rel`; see
+`euf_cma_to_nma_of_hvzkOn`. -/
 theorem euf_cma_to_nma
     [DecidableEq M] [DecidableEq Commit] [Inhabited Chal] [SampleableType Chal]
     (simTranscript : Stmt → ProbComp (Commit × Chal × Resp))
@@ -76,7 +101,8 @@ theorem euf_cma_to_nma
       Fork.advantage σ hr M (cmaToNmaAdv σ hr M simTranscript adv) qH +
         (qS : ℝ≥0∞) * ζ_zk +
         (qS : ℝ≥0∞) * (qS + qH) * β :=
-  cma_to_nma_advantage_bound σ hr M simTranscript ζ_zk hHVZK β hPredSim adv qS qH hQ
+  euf_cma_to_nma_of_hvzkOn σ hr M simTranscript ζ_zk
+    (hHVZK.hvzkOn fun _ _ => hr.rel_of_supportRel) β hPredSim adv qS qH hQ
 
 /-- **NMA-to-extraction via the forking lemma and special soundness.**
 
@@ -124,7 +150,39 @@ The combined bound is:
     ≤ Pr[cmaReduction σ hr M simTranscript A qH finds a witness]`
 
 where `ε = Adv^{EUF-CMA}(A)`. The ENNReal subtraction truncates at zero, so the
-bound is trivially satisfied when the simulation loss exceeds the advantage. -/
+bound is trivially satisfied when the simulation loss exceeds the advantage.
+
+HVZK is assumed only on the support of `hr.gen` (`σ.HVZKOn hr.supportRel`), while special
+soundness extracts into `rel`. The two relations may differ: for a multi-key protocol the
+generated keys carry a full witness but two transcripts yield only a relation between two keys.
+`euf_cma_bound` is the special case that assumes HVZK on all of `rel`. -/
+theorem euf_cma_bound_of_hvzkOn
+    [DecidableEq M] [DecidableEq Commit] [DecidableEq Chal]
+    [SampleableType Chal]
+    (hss : σ.SpeciallySound)
+    [Fintype Chal] [Inhabited Chal]
+    (simTranscript : Stmt → ProbComp (Commit × Chal × Resp))
+    (ζ_zk : ℝ≥0∞)
+    (hhvzk : σ.HVZKOn hr.supportRel simTranscript ζ_zk)
+    (β : ℝ≥0∞)
+    (hPredSim : σ.simCommitPredictability simTranscript β)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (FiatShamir.inROM σ hr M))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, signHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
+      (S' := Commit × Resp) (oa := adv.main pk) qS qH) :
+    let eps := SignatureAlg.unforgeableAdvantage (runtime M) adv -
+      ((qS : ℝ≥0∞) * ζ_zk +
+        (qS : ℝ≥0∞) * (qS + qH) * β)
+    eps * (eps / (qH + 1 : ENNReal) - challengeSpaceInv Chal) ≤
+      Pr{let x ← hardRelationExperiment hr (cmaReduction σ hr M simTranscript adv qH)}[
+        x = true] := by
+  have hAdv := euf_cma_to_nma_of_hvzkOn σ hr M simTranscript ζ_zk hhvzk β hPredSim adv qS qH hQ
+  refine le_trans ?_ (euf_nma_bound σ hr M hss (cmaToNmaAdv σ hr M simTranscript adv) qH)
+  gcongr <;> exact tsub_le_iff_right.mpr (by simpa [add_assoc] using hAdv)
+
+/-- **Combined EUF-CMA bound**, assuming HVZK on every pair of `rel`; see
+`euf_cma_bound_of_hvzkOn`. -/
 theorem euf_cma_bound
     [DecidableEq M] [DecidableEq Commit] [DecidableEq Chal]
     [SampleableType Chal]
@@ -145,9 +203,8 @@ theorem euf_cma_bound
         (qS : ℝ≥0∞) * (qS + qH) * β)
     eps * (eps / (qH + 1 : ENNReal) - challengeSpaceInv Chal) ≤
       Pr{let x ← hardRelationExperiment hr (cmaReduction σ hr M simTranscript adv qH)}[
-        x = true] := by
-  have hAdv := euf_cma_to_nma σ hr M simTranscript ζ_zk hhvzk β hPredSim adv qS qH hQ
-  refine le_trans ?_ (euf_nma_bound σ hr M hss (cmaToNmaAdv σ hr M simTranscript adv) qH)
-  gcongr <;> exact tsub_le_iff_right.mpr (by simpa [add_assoc] using hAdv)
+        x = true] :=
+  euf_cma_bound_of_hvzkOn σ hr M hss simTranscript ζ_zk
+    (hhvzk.hvzkOn fun _ _ => hr.rel_of_supportRel) β hPredSim adv qS qH hQ
 
 end FiatShamir

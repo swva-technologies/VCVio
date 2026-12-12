@@ -327,7 +327,7 @@ theorem signedFreshAdv_H3_bound
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M))
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk β : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (hCommit : σ.simCommitPredictability simT β)
     (qS qH : ℕ)
     (hQ : ∀ pk, signHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
@@ -473,7 +473,7 @@ The bound is in terms of the verify-wrapped adversary
 theorem cma_advantage_le_fork_bound_of_h5
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (β : ℝ≥0∞)
     (hPredSim : σ.simCommitPredictability simT β)
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M))
@@ -523,7 +523,7 @@ leaving only the public-to-stateful H1/H2 compatibility premise. -/
 theorem cma_advantage_le_fork_bound_of_h1h2 [Inhabited Chal]
     (simT : Stmt → ProbComp (Commit × Chal × Resp))
     (ζ_zk : ℝ≥0∞)
-    (hHVZK : σ.HVZK simT ζ_zk)
+    (hHVZK : σ.HVZKOn hr.supportRel simT ζ_zk)
     (β : ℝ≥0∞)
     (hPredSim : σ.simCommitPredictability simT β)
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M))
