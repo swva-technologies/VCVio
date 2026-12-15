@@ -46,6 +46,7 @@ public import VCVio.CryptoFoundations.CoordinateFork.SpecialSoundness
 public import VCVio.CryptoFoundations.DataEncapMech
 public import VCVio.CryptoFoundations.DataEncapMech.RealOrRandom
 public import VCVio.CryptoFoundations.FiatShamir.QueryBounds
+public import VCVio.CryptoFoundations.FiatShamir.RoundByRound
 public import VCVio.CryptoFoundations.FiatShamir.Sigma
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.CmaToNma
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.ExtractionCost
