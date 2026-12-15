@@ -265,6 +265,16 @@ determine the challenge from the extended context (`hextend`), which holds when 
 records the transcript. `prEvent_fsChainExtractionRun_not_relation_le` combines it with
 `prEvent_fsExtractionRun_le`.
 
+`FiatShamir/RoundByRound/ChainedSignature.lean` builds the signature scheme on chained hashing,
+`fsChainSignatureAlg`, and bounds its chosen-message advantage by that of the prefix-hashing
+signature `fsSignatureAlg` against the named adversary `chainCmaAdversary`:
+`unforgeableAdvantage_fsChainSignatureAlg_le_chainCmaAdversary` adds
+`Q * β + Q² * (2 * β)` with `Q = qH + qS * rounds + rounds`. The adversary answers each signing
+query with the prefix signer, reads the proof's challenges back from the oracle (cache hits) and
+records them in its table, so its hash budget grows by `qS * rounds`
+(`fsCmaQueryBound_chainCmaAdversary`); `unforgeableAdvantage_fsSignatureAlg_le` then finishes
+the bound.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final

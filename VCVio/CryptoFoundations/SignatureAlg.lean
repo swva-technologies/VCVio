@@ -137,6 +137,30 @@ lemma runWithSigningOracle_eq_runWithLoggedOracle
       OracleComp.runWithLoggedOracle ⟨sigAlg.sign pk sk⟩ oa :=
   rfl
 
+/-- A computation lifted from the ambient oracles makes no signing query: its run returns its
+output with the empty log. -/
+lemma runWithSigningOracle_liftM (sigAlg : SignatureAlg (OracleComp spec) M PK SK S) (pk : PK)
+    (sk : SK) {α : Type} (oa : OracleComp spec α) :
+    sigAlg.runWithSigningOracle pk sk (liftM oa : OracleComp (spec + (M →ₒ S)) α) =
+      (·, []) <$> oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => rfl
+  | query_bind t k ih =>
+    have hq : (liftM (liftM (OracleSpec.query t) : OracleComp spec _) :
+        OracleComp (spec + (M →ₒ S)) _) = query (spec := spec + (M →ₒ S)) (.inl t) := rfl
+    simp only [runWithSigningOracle] at ih ⊢
+    simp only [liftM_bind, simulateQ_bind, WriterT.run_bind', hq, simulateQ_HasQuery_query, ih,
+      map_bind, Functor.map_map]
+    rfl
+
+/-- Mapping the output of `oa` leaves its signing log unchanged. -/
+lemma runWithSigningOracle_map (sigAlg : SignatureAlg (OracleComp spec) M PK SK S) (pk : PK)
+    (sk : SK) {α β : Type} (f : α → β) (oa : OracleComp (spec + (M →ₒ S)) α) :
+    sigAlg.runWithSigningOracle pk sk (f <$> oa) =
+      Prod.map f id <$> sigAlg.runWithSigningOracle pk sk oa := by
+  simp only [runWithSigningOracle, simulateQ_map, WriterT.run_map]
+  rfl
+
 end runWithSigningOracle
 
 section map

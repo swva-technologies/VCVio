@@ -48,6 +48,7 @@ public import VCVio.CryptoFoundations.DataEncapMech.RealOrRandom
 public import VCVio.CryptoFoundations.FiatShamir.QueryBounds
 public import VCVio.CryptoFoundations.FiatShamir.RoundByRound
 public import VCVio.CryptoFoundations.FiatShamir.RoundByRound.Chained
+public import VCVio.CryptoFoundations.FiatShamir.RoundByRound.ChainedSignature
 public import VCVio.CryptoFoundations.FiatShamir.RoundByRound.Prover
 public import VCVio.CryptoFoundations.FiatShamir.RoundByRound.Signature
 public import VCVio.CryptoFoundations.FiatShamir.Sigma
