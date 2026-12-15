@@ -241,6 +241,17 @@ round-by-round error: `prEvent_fsVerify_le_fsExtractor_add` bounds acceptance by
 the named straight-line extractor `fsExtractor` plus `(q + rounds) * ⨆ round, error round`, and
 `prEvent_fsVerify_not_mem_le` is the soundness form for false statements.
 
+`FiatShamir/RoundByRound/Signature.lean` turns the transform into a signature scheme,
+`fsSignatureAlg`, which signs with an interactive prover (`FSProver`, in
+`FiatShamir/RoundByRound/Prover.lean`) the statement that a public key assigns to the message.
+`unforgeableAdvantage_fsSignatureAlg_le` bounds its chosen-message advantage by the probability
+that `fsExtractionRun` accepts the proof of the named no-message forger `fsNmaForger`, plus
+`qS * ζ + (qS * qH + C(qS, 2) * rounds) * (rounds * β)`. Here `ζ` bounds the distance of the
+simulator `sim` from the prover's transcript against fresh challenges, and `β` the probability
+that a round's query of that transcript is a given point. The forger answers signing queries with
+`sim` and keeps the programmed points in a table of its own, so the statement map must be
+injective in the message: a forgery on an unsigned message then never reads the table.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final

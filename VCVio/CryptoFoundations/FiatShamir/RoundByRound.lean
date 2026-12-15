@@ -147,7 +147,7 @@ theorem isQueryBoundP_fsTrace (input : games.Statement)
       ((isQueryBoundP_query_iff _ (Sum.inr _) 1).2 fun _ => Nat.one_pos) fun _ _ => by simp
 
 /-- The random oracle answers a query at a round with that round's uniform challenge sampler. -/
-@[instance_reducible] def fsSpec.sampleable (query : games.FSQuery) :
+@[expose, instance_reducible] def fsSpec.sampleable (query : games.FSQuery) :
     SampleableType (games.fsSpec.Range query) :=
   games.challengeSampleable query.1
 
