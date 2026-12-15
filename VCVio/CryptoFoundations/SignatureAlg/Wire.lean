@@ -226,15 +226,6 @@ theorem romQueryBound_reduce {ιh : Type} {hs : OracleSpec ιh}
     · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl_apply]
     · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl_apply]
 
-/-- Mapping an adversary's output leaves its signing log unchanged. -/
-theorem runWithSigningOracle_map
-    (alg : SignatureAlg (OracleComp spec) M PK SK S) (key : PK) (sk : SK)
-    {α β : Type} (f : α → β) (oa : OracleComp (spec + (M →ₒ S)) α) :
-    alg.runWithSigningOracle key sk (f <$> oa) =
-      (Prod.map f id) <$> alg.runWithSigningOracle key sk oa := by
-  simp [runWithSigningOracle]
-  rfl
-
 open scoped Classical in
 /-- The SUF-CMA experiment of the reduction has the same key generation and adversary run as
 the wire experiment. It verifies the parsed candidate with `alg` and checks it against the

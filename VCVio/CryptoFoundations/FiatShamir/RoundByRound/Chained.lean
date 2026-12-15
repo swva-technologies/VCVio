@@ -914,6 +914,47 @@ variable {β : ℝ≥0∞}
   (hpoint : ∀ (round : Fin rounds) (challenge : games.Challenge round),
     Pr{let u ← games.sampleChallenge round}[u = challenge] ≤ β)
 
+include hpoint in
+/-- **Any run against the chained oracle**, up to a collision, is the translator's run against
+the prefix oracle. Let the extended context determine the challenge that extended it, and let
+every challenge value have probability at most `β`. For a computation that makes at most `q`
+chained queries, an event of its output under the chained random oracle is at most as likely as
+under `chainTranslate` against the prefix random oracle, from the empty table and caches, plus
+`q * β + q ^ 2 * (2 * β)`. -/
+theorem prEvent_run_chainRomImpl_le
+    (hextend : ∀ round context message challenge context' message' challenge',
+      games.extend round context message challenge =
+        games.extend round context' message' challenge' → challenge = challenge')
+    {α : Type} (oa : OracleComp (unifSpec + games.chainSpec) α) {q : ℕ}
+    (hq : oa.IsQueryBoundP (fun t => t.isRight = true) q) (event : α → Prop) :
+    Pr{let z ← (simulateQ games.chainSpec.romImpl oa).run ∅}[event z.1] ≤
+      Pr{let z ← (simulateQ games.fsSpec.romImpl
+          ((simulateQ games.chainTranslate oa).run ([], ∅))).run ∅}[event z.1.1] +
+        ((q : ℝ≥0∞) * β + (q : ℝ≥0∞) * (q : ℝ≥0∞) * (2 * β)) := by
+  -- The chained random oracle is the flagged one with the flag forgotten.
+  have hflag : (simulateQ games.chainSpec.romImpl oa).run ∅ =
+      Prod.map id Prod.fst <$> (simulateQ games.chainFlagImpl oa).run (∅, false) :=
+    (map_run_simulateQ_eq_of_query_map_eq _ _ Prod.fst games.map_run_chainFlagImpl oa
+      (∅, false)).symm
+  -- Up to a collision, the flagged oracle is the translator against the prefix oracle.
+  have hcouple := prEvent_simulateQ_run_le_add_prEvent_bad games.chainFlagImpl games.chainRomImpl
+    games.ChainRelated (fun s => s.2 = true) oa
+    (fun t s₁ s₂ hR hb => games.relTriple_chainFlagImpl_chainRomImpl hextend t s₁ s₂ hR hb)
+    (fun t s hb z hz => games.chainFlagImpl_flag_mono t s hb z hz) (∅, false) (([], ∅), ∅)
+    (Or.inr games.chainRelated_empty) event
+  have hmap : Pr{let z ← (simulateQ games.chainRomImpl oa).run (([], ∅), ∅)}[event z.1] =
+      Pr{let z ← (simulateQ games.fsSpec.romImpl ((simulateQ games.chainTranslate oa).run
+        ([], ∅))).run ∅}[event z.1.1] := by
+    rw [simulateQ_mapStateTBase_run_eq_map_flattenStateT games.fsSpec.romImpl
+      games.chainTranslate oa ([], ∅) ∅, prEvent_map]
+    rfl
+  calc Pr{let z ← (simulateQ games.chainSpec.romImpl oa).run ∅}[event z.1]
+      = Pr{let z ← (simulateQ games.chainFlagImpl oa).run (∅, false)}[event z.1] := by
+        rw [hflag, prEvent_map]
+        rfl
+    _ ≤ _ := hcouple
+    _ ≤ _ := add_le_add hmap.le (games.prEvent_chainFlagImpl_flag_le hpoint oa hq)
+
 variable [∀ context message, Decidable (games.rejects context message)]
 
 /-- The translated chained verifier, against the prefix oracle, is the prefix verifier: their
@@ -961,29 +1002,11 @@ theorem prEvent_fsChainExtractionRun_le
       exact isQueryBoundP_bind (m := 0)
         (isQueryBoundP_bind (m := 0) (games.isQueryBoundP_fsChainTrace x.1 x.2.messages rounds
           le_rfl) fun _ _ => by simp) fun _ _ => by simp
-  -- The chained random oracle is the flagged one with the flag forgotten.
-  have hflag : games.fsChainExtractionRun adversary =
-      Prod.map id Prod.fst <$> (simulateQ games.chainFlagImpl oa).run (∅, false) :=
-    (map_run_simulateQ_eq_of_query_map_eq _ _ Prod.fst games.map_run_chainFlagImpl oa
-      (∅, false)).symm
-  -- Up to a collision, the flagged oracle is the translator against the prefix oracle.
-  have hcouple := prEvent_simulateQ_run_le_add_prEvent_bad games.chainFlagImpl games.chainRomImpl
-    games.ChainRelated (fun s => s.2 = true) oa
-    (fun t s₁ s₂ hR hb => games.relTriple_chainFlagImpl_chainRomImpl hextend t s₁ s₂ hR hb)
-    (fun t s hb z hz => games.chainFlagImpl_flag_mono t s hb z hz) (∅, false) (([], ∅), ∅)
-    (Or.inr games.chainRelated_empty) event
   -- The translator against the prefix oracle is the prefix experiment of the translated
   -- adversary.
-  have htranslate : Pr{let z ← (simulateQ games.chainRomImpl oa).run (([], ∅), ∅)}[event z.1] ≤
+  have htranslate : Pr{let z ← (simulateQ games.fsSpec.romImpl
+      ((simulateQ games.chainTranslate oa).run ([], ∅))).run ∅}[event z.1.1] ≤
       Pr{let z ← games.fsExtractionRun (games.chainAdversary adversary)}[event z.1] := by
-    have h := simulateQ_mapStateTBase_run_eq_map_flattenStateT games.fsSpec.romImpl
-      games.chainTranslate oa ([], ∅) ∅
-    have hmap : Pr{let z ← (simulateQ games.chainRomImpl oa).run (([], ∅), ∅)}[event z.1] =
-        Pr{let z ← (simulateQ games.fsSpec.romImpl ((simulateQ games.chainTranslate oa).run
-          ([], ∅))).run ∅}[event z.1.1] := by
-      rw [h, prEvent_map]
-      rfl
-    rw [hmap]
     refine prEvent_le_of_relTriple ?_ (R := fun l r => l.1.1 = r.1) fun l r h hl => h ▸ hl
     simp only [hoa, fsExtractionRun, chainAdversary, simulateQ_bind, StateT.run_bind,
       bind_map_left]
@@ -993,12 +1016,8 @@ theorem prEvent_fsChainExtractionRun_le
       fun l r ⟨hverdict, hcache⟩ => ?_
     simp only [simulateQ_pure, StateT.run_pure]
     exact relTriple_pure_pure (by simp [hverdict])
-  calc Pr{let z ← games.fsChainExtractionRun adversary}[event z.1]
-      = Pr{let z ← (simulateQ games.chainFlagImpl oa).run (∅, false)}[event z.1] := by
-        rw [hflag, prEvent_map]
-        rfl
-    _ ≤ _ := hcouple
-    _ ≤ _ := add_le_add htranslate (games.prEvent_chainFlagImpl_flag_le hpoint oa hbound)
+  exact (games.prEvent_run_chainRomImpl_le hpoint hextend oa hbound event).trans
+    (add_le_add htranslate le_rfl)
 
 omit [DecidableEq games.ChainKey] [DecidableEq games.FSQuery] in
 include hpoint in
