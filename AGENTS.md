@@ -220,6 +220,7 @@ Security notions, experiments, games, and advantages follow
 - Independent products of computations: `VCVio/EvalDist/IndepProduct.lean`, and their laws in distribution (resampling, marginals along lists): `VCVio/OracleComp/EvalDist/PiSampling.lean`
 - Drawing without replacement and its expected draw count: `VCVio/OracleComp/Constructions/WithoutReplacement.lean`, `ToMathlib/Probability/NegativeHypergeometric.lean`
 - Expected values of `ℝ≥0∞`-valued functionals (`wp` and `∫⁻` against `𝒟[mx]`): `VCVio/ProgramLogic/Unary/HoareTriple.lean`
+- Multi-round Fiat–Shamir from round-by-round soundness and knowledge, with a straight-line extractor: `VCVio/CryptoFoundations/FiatShamir/RoundByRound.lean`
 - Fischlin transform: `VCVio/CryptoFoundations/Fischlin/` (`Defs`, `CostAccounting`, `Completeness`, `KnowledgeSoundness`)
 - Interaction type tree and path: `PolyFun/Interaction/Basic/TypeTree.lean`
 - Two-party roles and strategies: `PolyFun/Interaction/TwoParty/Strategy.lean`

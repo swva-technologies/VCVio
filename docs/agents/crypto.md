@@ -229,6 +229,18 @@ so programs the oracle at the cached points. `romImpl` is reducibly
 `unifFwdImpl hashSpec + hashSpec.randomOracle`, so the `roSim` lemmas, stated for
 `unifFwdImpl hashSpec + ro` with a general hash handler `ro`, apply to it.
 
+### Multi-round Fiat–Shamir
+
+`FiatShamir/RoundByRound.lean` applies the Fiat–Shamir transform to a multi-round public-coin
+protocol given as a `RoundByRound.KnowledgeExtractionFamily`. Each challenge is the random oracle's
+answer at the round, the context before it and the prover's message, and the experiment
+`fsExtractionRun` runs the adversary and the verifier under `OracleSpec.romImpl` from the empty
+cache.
+The bounds charge each random-oracle query, the adversary's `q` and the verifier's `rounds`, the
+round-by-round error: `prEvent_fsVerify_le_fsExtractor_add` bounds acceptance by the success of
+the named straight-line extractor `fsExtractor` plus `(q + rounds) * ⨆ round, error round`, and
+`prEvent_fsVerify_not_mem_le` is the soundness form for false statements.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final
