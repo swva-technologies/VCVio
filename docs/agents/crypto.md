@@ -252,6 +252,19 @@ that a round's query of that transcript is a given point. The forger answers sig
 `sim` and keeps the programmed points in a table of its own, so the statement map must be
 injective in the message: a forgery on an unsigned message then never reads the table.
 
+`FiatShamir/RoundByRound/Chained.lean` models chained hashing, as implementations do: the
+oracle `chainSpec` derives the first challenge from the statement and the first message, and each
+later one from the previous challenge and the round's message. `prEvent_fsChainExtractionRun_le`
+bounds any event of the chained experiment `fsChainExtractionRun` by the same event of
+`fsExtractionRun` for the named translated adversary `chainAdversary`, plus
+`(q + rounds) * β + (q + rounds)² * (2 * β)`, where `β` bounds the probability of each challenge
+value. The translator keeps a table from each challenge it has received to the context it
+extends, so a chained query whose key is in the table goes to the prefix oracle; the term pays for
+a fresh challenge equal to a key or challenge already cached. The bound needs `extend` to
+determine the challenge from the extended context (`hextend`), which holds when the context
+records the transcript. `prEvent_fsChainExtractionRun_not_relation_le` combines it with
+`prEvent_fsExtractionRun_le`.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final
