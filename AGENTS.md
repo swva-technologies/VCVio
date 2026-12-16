@@ -221,7 +221,7 @@ Security notions, experiments, games, and advantages follow
 - Drawing without replacement and its expected draw count: `VCVio/OracleComp/Constructions/WithoutReplacement.lean`, `ToMathlib/Probability/NegativeHypergeometric.lean`
 - Expected values of `ℝ≥0∞`-valued functionals (`wp` and `∫⁻` against `𝒟[mx]`): `VCVio/ProgramLogic/Unary/HoareTriple.lean`
 - Multi-round Fiat–Shamir from round-by-round soundness and knowledge, with a straight-line extractor: `VCVio/CryptoFoundations/FiatShamir/RoundByRound.lean`; its signatures and their chosen-message bound by a no-message forger: `VCVio/CryptoFoundations/FiatShamir/RoundByRound/Signature.lean`; chained hashing, reduced to it up to a collision term: `VCVio/CryptoFoundations/FiatShamir/RoundByRound/Chained.lean`; its signatures, reduced to prefix hashing under chosen messages: `VCVio/CryptoFoundations/FiatShamir/RoundByRound/ChainedSignature.lean`
-- Random-oracle graph game (a fresh answer lands on an earlier node: collisions and late preimages, `q² / |Y|`): `VCVio/OracleComp/QueryTracking/RandomOracle/GraphGame.lean`
+- Random-oracle graph game (a fresh answer lands on an earlier node: collisions and late preimages, `q² / |Y|`): `VCVio/OracleComp/QueryTracking/RandomOracle/GraphGame.lean`; on a family of oracles with an ordered trace of the queries, for extractors that look up preimages at commitment time: `VCVio/OracleComp/QueryTracking/RandomOracle/GraphGameTrace.lean`
 - Fischlin transform: `VCVio/CryptoFoundations/Fischlin/` (`Defs`, `CostAccounting`, `Completeness`, `KnowledgeSoundness`)
 - Interaction type tree and path: `PolyFun/Interaction/Basic/TypeTree.lean`
 - Two-party roles and strategies: `PolyFun/Interaction/TwoParty/Strategy.lean`
