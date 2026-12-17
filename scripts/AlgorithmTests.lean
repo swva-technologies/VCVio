@@ -9,15 +9,17 @@ import VCVioTest.Algorithms.BlockCipher
 import VCVioTest.Algorithms.Hash
 import VCVioTest.PointerChainPuzzle.LeanSeal
 import VCVioTest.PointerChainPuzzle.LeanSealEnvelope
+import LatticeCryptoTest.MLKEM.SecurityINDCPA
 
 /-! # Executable entry point for shared algorithm regressions -/
 
 public section
 
-/-- Run the pure hash and block-cipher tests and the leanSeal puzzle and envelope known
-answers, without a native backend. -/
+/-- Run the pure hash and block-cipher tests, the leanSeal puzzle and envelope known answers and
+the ideal K-PKE round trip at ML-KEM-512, without a native backend. -/
 def main : IO Unit := do
   VCVioTest.Algorithms.Hash.run
   VCVioTest.Algorithms.BlockCipher.run
   VCVioTest.LeanSeal.run
   VCVioTest.LeanSealEnvelope.run
+  MLKEM.SecurityINDCPATest.run
