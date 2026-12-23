@@ -133,6 +133,7 @@ structure Sha2Inv (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) : Prop wh
   blDig : ∀ i, (p.2 (.inr (.inl i))).isSome → (p.2 (.inl (sha2DigRole vp i.1))).isSome
   prInner : ∀ y : Sha2PrfIn vp, (p.2 (.inr (.inr (.inr y)))).isSome →
     (p.2 (.inl (.inner y.skPrf y.optRand y.msg))).isSome
+  memoInner : ∀ k o msg, p.1.memo (.inner k o msg) = none
 
 /-- Off a bad state, a source is the view. -/
 theorem sha2View_apply_of_src {p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache}
@@ -365,7 +366,8 @@ theorem sha2TImpl_run_sig (extra : Bool) (q : Sha2SigQuery vp)
     (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
     (sha2TImpl vp extra (.inr (.inl q))).run p = (fun y => (y.1, (p.1, y.2))) <$>
       (simulateQ (sha2ExtSpec vp).romImpl
-        ((if extra then sha2SigExtra vp q else pure ()) >>= fun _ => sha2SigBase vp q)).run p.2 := by
+        ((if extra then sha2SigExtra vp q else pure ()) >>= fun _ => sha2SigBase vp q)).run p.2 :=
+    by
   rw [sha2TImpl_run]
   change (fun y => (y.1.1, (y.1.2, y.2))) <$> (simulateQ (sha2ExtSpec vp).romImpl
     ((liftM ((if extra then sha2SigExtra vp q else pure ()) >>= fun _ => sha2SigBase vp q) :
@@ -394,6 +396,14 @@ theorem run_simulateQ_bind_pure_unit {ι : Type} {spec : OracleSpec ι} {σ α :
       (fun y => ((), y.2)) <$> (simulateQ impl X).run c := by
   rw [simulateQ_bind, StateT.run_bind]
   simp only [simulateQ_pure, StateT.run_pure, bind_pure_comp]
+
+/-- A query of a lazy random oracle at a point it does not hold, then a continuation. -/
+theorem randomOracle_run_bind_of_none {ι : Type} [DecidableEq ι] {spec : OracleSpec ι}
+    [∀ t, SampleableType (spec.Range t)] {β : Type} {c : spec.QueryCache} {t : ι}
+    (h : c t = none) (K : spec.Range t × spec.QueryCache → ProbComp β) :
+    (spec.randomOracle t).run c >>= K = ($ᵗ spec.Range t) >>= fun u => K (u, c.cacheQuery t u) := by
+  rw [randomOracle.run_eq, h]
+  simp only [bind_assoc, pure_bind]
 
 /-! ## The steps that query one role oracle -/
 
@@ -543,5 +553,250 @@ theorem sha2Step_sim_inner (k o msg) (p : Sha2SimState vp × (sha2ExtSpec vp).Qu
     (fun e => by unfold sha2RevIUpd; split_ifs <;> rfl)
     (sha2TImpl_run_role_of_simRole id _ (sha2SimRole_inner_run k o msg p.1))
     (sha2W1SubImpl_run_role _ _)
+
+/-! ## New `PRF_msg` values -/
+
+/-- Block sources read only the role oracles, the parts and the rests. -/
+theorem sha2BlkSrc_congr {E E' : (sha2ExtSpec vp).QueryCache}
+    (h₁ : ∀ j, E' (.inl j) = E (.inl j)) (h₂ : ∀ i, E' (.inr (.inl i)) = E (.inr (.inl i)))
+    (h₃ : ∀ i, E' (.inr (.inr (.inl i))) = E (.inr (.inr (.inl i)))) (j : Sha2Role vp)
+    (v : (sha2RoleSpec vp).Range j) : Sha2BlkSrc E' j v ↔ Sha2BlkSrc E j v := by
+  cases j <;> simp only [Sha2BlkSrc, h₁, h₂, h₃]
+
+/-- `PRF_msg` sources read only the role oracles and `PRF_msg`. -/
+theorem sha2OutSrc_congr {E E' : (sha2ExtSpec vp).QueryCache}
+    (h₁ : ∀ j, E' (.inl j) = E (.inl j))
+    (h₄ : ∀ y, E' (.inr (.inr (.inr y))) = E (.inr (.inr (.inr y)))) (j : Sha2Role vp)
+    (v : (sha2RoleSpec vp).Range j) : Sha2OutSrc E' j v ↔ Sha2OutSrc E j v := by
+  cases j <;> simp only [Sha2OutSrc, h₁, h₄]
+
+/-- **A new `PRF_msg` value** of an input whose inner digest `e` is drawn adds exactly the outer
+string at `e`. -/
+theorem sha2Src_pr_add {st : Sha2SimState vp} {E : (sha2ExtSpec vp).QueryCache}
+    {y : Sha2PrfIn vp} {e : Bytes (sha2Dl vp)} (w : Bytes vp.params.n)
+    (h₀ : E (.inr (.inr (.inr y))) = none)
+    (he : E (.inl (.inner y.skPrf y.optRand y.msg)) = some e) (j : Sha2Role vp)
+    (v : (sha2RoleSpec vp).Range j) :
+    Sha2Src (st, E.cacheQuery (.inr (.inr (.inr y))) w) j v ↔
+      Sha2Src (st, E) j v ∨
+        (⟨j, v⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨.outer y.skPrf e, w⟩ := by
+  have hE : ∀ j, (E.cacheQuery (.inr (.inr (.inr y))) w) (.inl j) = E (.inl j) :=
+    fun j => QueryCache.cacheQuery_of_ne _ _ (by simp)
+  have hB : Sha2BlkSrc (E.cacheQuery (.inr (.inr (.inr y))) w) j v ↔ Sha2BlkSrc E j v :=
+    sha2BlkSrc_congr hE (fun i => QueryCache.cacheQuery_of_ne _ _ (by simp))
+      (fun i => QueryCache.cacheQuery_of_ne _ _ (by simp)) j v
+  have hO : Sha2OutSrc (E.cacheQuery (.inr (.inr (.inr y))) w) j v ↔
+      Sha2OutSrc E j v ∨
+        (⟨j, v⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨.outer y.skPrf e, w⟩ := by
+    cases j with
+    | outer k e' =>
+        constructor
+        · rintro ⟨o, msg, he', hp⟩
+          rw [hE] at he'
+          by_cases hy : (⟨k, o, msg⟩ : Sha2PrfIn vp) = y
+          · subst hy
+            rw [QueryCache.cacheQuery_self] at hp
+            have hee : e' = e := Option.some.inj (he'.symm.trans he)
+            subst hee
+            cases hp
+            exact Or.inr rfl
+          · rw [QueryCache.cacheQuery_of_ne _ _ (by simpa using hy)] at hp
+            exact Or.inl ⟨o, msg, he', hp⟩
+        · rintro (⟨o, msg, he', hp⟩ | heq)
+          · exact ⟨o, msg, by rw [hE]; exact he', cacheQuery_apply_of_some_of_none h₀ w hp⟩
+          · have h1 := congrArg Sigma.fst heq
+            simp only at h1
+            obtain ⟨rfl, rfl⟩ := h1
+            have hv := eq_of_heq (Sigma.mk.inj_iff.1 heq).2
+            subst hv
+            refine ⟨y.optRand, y.msg, by rw [hE]; exact he, ?_⟩
+            exact QueryCache.cacheQuery_self _ _ _
+    | _ => exact ⟨fun h => h.elim,
+        fun h => h.elim (fun h => h.elim) fun h => by cases congrArg Sigma.fst h⟩
+  simp only [sha2Src_iff, hE, hB, hO]
+  tauto
+
+/-! ## Domination of single steps -/
+
+/-- **A step of the simulated world is dominated by a step of the role world**: every event of
+the answer and the view of a non-bad post-state is at most as likely as in the role world. -/
+@[expose] def Sha2StepDom {α : Type}
+    (mT : ProbComp (α × (Sha2SimState vp × (sha2ExtSpec vp).QueryCache)))
+    (mW : ProbComp (α × (sha2RoleSpec vp).QueryCache)) : Prop :=
+  ∀ Q : α × (sha2RoleSpec vp).QueryCache → Prop,
+    Pr{let z ← mT}[Q (z.1, sha2View z.2) ∧ ¬sha2Bad z.2] ≤ Pr{let z ← mW}[Q z]
+
+namespace Sha2StepDom
+
+variable {α β : Type}
+
+/-- A coupling map that reads non-bad outcomes as their answer and view gives domination. -/
+theorem of_map {mT : ProbComp (α × (Sha2SimState vp × (sha2ExtSpec vp).QueryCache))}
+    {mW : ProbComp (α × (sha2RoleSpec vp).QueryCache)}
+    (h : ∃ φ : α × (Sha2SimState vp × (sha2ExtSpec vp).QueryCache) →
+        α × (sha2RoleSpec vp).QueryCache,
+      mW =ᵈ φ <$> mT ∧ ∀ z ∈ support mT, ¬sha2Bad z.2 → φ z = (z.1, sha2View z.2)) :
+    Sha2StepDom mT mW := by
+  intro Q
+  obtain ⟨φ, he, hφ⟩ := h
+  calc Pr{let z ← mT}[Q (z.1, sha2View z.2) ∧ ¬sha2Bad z.2]
+      ≤ Pr{let z ← mT}[Q (φ z)] :=
+        prEvent_mono_of_support _ _ _ fun z hz hq => by rw [hφ z hz hq.2]; exact hq.1
+    _ = Pr{let z ← mW}[Q z] := by rw [he.prEvent_eq, prEvent_map]
+
+/-- Domination survives a common first draw. -/
+theorem bind (μ : ProbComp β)
+    {KT : β → ProbComp (α × (Sha2SimState vp × (sha2ExtSpec vp).QueryCache))}
+    {KW : β → ProbComp (α × (sha2RoleSpec vp).QueryCache)}
+    (h : ∀ b ∈ support μ, Sha2StepDom (KT b) (KW b)) : Sha2StepDom (μ >>= KT) (μ >>= KW) :=
+  fun Q => prEvent_bind_mono_of_forall_le_of_support μ KT KW _ _ fun b hb => h b hb Q
+
+/-- Domination respects equality in distribution. -/
+theorem congr {mT mT' : ProbComp (α × (Sha2SimState vp × (sha2ExtSpec vp).QueryCache))}
+    {mW mW' : ProbComp (α × (sha2RoleSpec vp).QueryCache)} (hT : mT =ᵈ mT') (hW : mW =ᵈ mW')
+    (h : Sha2StepDom mT mW) : Sha2StepDom mT' mW' := fun Q => by
+  rw [← hT.prEvent_eq, ← hW.prEvent_eq]
+  exact h Q
+
+end Sha2StepDom
+
+namespace Sha2StepDom
+
+variable {α : Type} {p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache}
+
+/-- **A step that changes no source** and answers as the role world does is dominated. -/
+theorem of_same {a : α} {p' : Sha2SimState vp × (sha2ExtSpec vp).QueryCache}
+    (hsrc : ∀ j w, Sha2Src p' j w ↔ Sha2Src p j w) :
+    Sha2StepDom (pure (a, p')) (pure (a, sha2View p)) :=
+  of_map ⟨fun _ => (a, sha2View p), by simp only [map_pure]; exact EvalDistEq.rfl,
+    fun z hz _ => by
+      simp only [support_pure, Set.mem_singleton_iff] at hz
+      subst hz
+      simp only [sha2View_eq_of_src_iff hsrc]⟩
+
+/-- **A step that draws one value**, its only new source, at a role string `j₀` that the role
+world queries with the same answer map, is dominated. -/
+theorem of_draw (hb : ¬sha2Bad p) {j₀ : Sha2Role vp} (G : (sha2RoleSpec vp).Range j₀ → α)
+    (p' : (sha2RoleSpec vp).Range j₀ → Sha2SimState vp × (sha2ExtSpec vp).QueryCache)
+    (hsrc : ∀ u j w, Sha2Src (p' u) j w ↔ Sha2Src p j w ∨
+      (⟨j, w⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨j₀, u⟩) :
+    Sha2StepDom ((fun u => (G u, p' u)) <$> ($ᵗ (sha2RoleSpec vp).Range j₀))
+      ((fun y => (G y.1, y.2)) <$> ((sha2RoleSpec vp).randomOracle j₀).run (sha2View p)) := by
+  rw [randomOracle.run_eq]
+  cases hw : sha2View p j₀ with
+  | some w =>
+      have hsw : Sha2Src p j₀ w := srcCache_apply_eq_some hw
+      refine of_map ⟨fun _ => (G w, sha2View p), ?_, ?_⟩
+      · simp only [map_pure]
+        exact (EvalDistEq.map_const _ _).symm
+      · intro z hz hbz
+        simp only [support_map, Set.mem_image] at hz
+        obtain ⟨u, -, rfl⟩ := hz
+        obtain ⟨huw, hview⟩ := sha2View_eq_of_src_add_of_src (hsrc u) hsw hbz
+        subst huw
+        simp only [hview]
+  | none =>
+      have hnone : ∀ w, ¬Sha2Src p j₀ w := fun w hsw => by
+        rw [sha2View_apply_of_src hb hsw] at hw
+        cases hw
+      refine of_map ⟨fun z => (z.1, sha2View z.2), ?_, fun _ _ _ => rfl⟩
+      have hview : ∀ u, sha2View (p' u) = (sha2View p).cacheQuery j₀ u :=
+        fun u => sha2View_eq_cacheQuery (hsrc u) (not_sha2Bad_of_src_add (hsrc u) hb hnone)
+      simp only [Functor.map_map, hview, bind_pure_comp]
+      exact EvalDistEq.rfl
+
+end Sha2StepDom
+
+/-! ## The `PRF_msg` step of the signer -/
+
+/-- The sources at an inner string are the role oracle there. -/
+theorem sha2Src_inner_iff {p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache} (hinv : Sha2Inv p)
+    (k o : Bytes vp.params.n) (msg : List Byte) (w : Bytes (sha2Dl vp)) :
+    Sha2Src p (.inner k o msg) w ↔ p.2 (.inl (.inner k o msg)) = some w := by
+  simp only [Sha2Src, hinv.memoInner, reduceCtorEq, false_or]
+  exact ⟨fun h => h.elim id fun h => h.elim False.elim False.elim, Or.inl⟩
+
+/-- The `PRF_msg` step of the signer once the inner digest `e` is drawn. -/
+theorem sha2StepDom_pr_of_inner (k o : Bytes vp.params.n) (msg : List Byte) {st : Sha2SimState vp}
+    {E : (sha2ExtSpec vp).QueryCache} (hb : ¬sha2Bad (st, E)) {e : Bytes (sha2Dl vp)}
+    (hE : E (.inl (.inner k o msg)) = some e) :
+    Sha2StepDom ((fun z => (z.1, (st, z.2))) <$>
+        ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inr ⟨k, o, msg⟩)))).run E)
+      (((sha2RoleSpec vp).randomOracle (.outer k e)).run (sha2View (st, E))) := by
+  rw [randomOracle.run_eq (spec₀ := sha2ExtSpec vp)]
+  cases hP : E (.inr (.inr (.inr ⟨k, o, msg⟩))) with
+  | some w =>
+      have hv : sha2View (st, E) (.outer k e) = some w :=
+        sha2View_apply_of_src hb (Or.inr (Or.inr (Or.inr ⟨o, msg, hE, hP⟩)))
+      rw [randomOracle.run_eq, hv]
+      exact Sha2StepDom.of_same fun _ _ => Iff.rfl
+  | none =>
+      have h := Sha2StepDom.of_draw hb (j₀ := .outer k e) id
+        (fun u => (st, E.cacheQuery (.inr (.inr (.inr ⟨k, o, msg⟩))) u))
+        (fun u => sha2Src_pr_add u hP hE)
+      refine Sha2StepDom.congr ?_ ?_ h
+      · change _ =ᵈ (fun z => (z.1, (st, z.2))) <$>
+          (($ᵗ (sha2ExtSpec vp).Range (.inr (.inr (.inr ⟨k, o, msg⟩)))) >>= fun u =>
+            pure (u, E.cacheQuery (.inr (.inr (.inr ⟨k, o, msg⟩))) u))
+        rw [map_bind, map_eq_bind_pure_comp]
+        exact EvalDistEq.rfl
+      · have hid : (fun y : (sha2RoleSpec vp).Range (.outer k e) × (sha2RoleSpec vp).QueryCache =>
+            (id y.1, y.2)) <$>
+              ((sha2RoleSpec vp).randomOracle (.outer k e)).run (sha2View (st, E)) =
+            ((sha2RoleSpec vp).randomOracle (.outer k e)).run (sha2View (st, E)) := id_map _
+        rw [hid]
+        exact EvalDistEq.rfl
+
+theorem sha2StepDom_sig_outer (k o : Bytes vp.params.n) (msg : List Byte)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache)
+    (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
+    Sha2StepDom ((sha2TImpl vp true (.inr (.inl (.outer ⟨k, o, msg⟩)))).run p)
+      ((sha2W1SubImpl vp (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (sha2View p)) := by
+  obtain ⟨st, E⟩ := p
+  have hT : (sha2TImpl vp true (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (st, E) =
+      ((sha2ExtSpec vp).randomOracle (.inl (.inner k o msg))).run E >>= fun a =>
+        (fun z => (z.1, (st, z.2))) <$>
+          ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inr ⟨k, o, msg⟩)))).run a.2 := by
+    rw [sha2TImpl_run_sig]
+    change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (.inner k o msg)
+      >>= fun _ => pure ()) >>= fun _ => extPr vp ⟨k, o, msg⟩)).run E = _
+    rw [simulateQ_bind, StateT.run_bind, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole,
+      bind_map_left]
+    refine (map_bind _ _ _).trans (bind_congr fun a => ?_)
+    erw [simulateQ_romImpl_roQuery]
+    rfl
+  have hW : (sha2W1SubImpl vp (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (sha2View (st, E)) =
+      ((sha2RoleSpec vp).randomOracle (.inner k o msg)).run (sha2View (st, E)) >>=
+        fun a => ((sha2RoleSpec vp).randomOracle (.outer k a.1)).run a.2 := by
+    change (simulateQ (sha2RoleSpec vp).romImpl (innerQuery vp k o msg >>=
+      fun e => outerQuery vp k e)).run _ = _
+    rw [simulateQ_bind, StateT.run_bind]
+    erw [innerQuery_eq_roQuery, simulateQ_romImpl_roQuery]
+    refine bind_congr fun a => ?_
+    erw [outerQuery_eq_roQuery, simulateQ_romImpl_roQuery]
+    rfl
+  rw [hT, hW]
+  cases hE : E (.inl (.inner k o msg)) with
+  | some e =>
+      have hv : sha2View (st, E) (.inner k o msg) = some e :=
+        sha2View_apply_of_src hb ((sha2Src_inner_iff hinv _ _ _ _).2 hE)
+      rw [randomOracle.run_eq (spec₀ := sha2ExtSpec vp) _ E,
+        randomOracle.run_eq (spec₀ := sha2RoleSpec vp) _ (sha2View (st, E))]
+      simp only [hE, hv, pure_bind]
+      exact sha2StepDom_pr_of_inner k o msg hb hE
+  | none =>
+      have hnone : ∀ w, ¬Sha2Src (st, E) (.inner k o msg) w := fun w h => by
+        rw [(sha2Src_inner_iff hinv _ _ _ _).1 h] at hE
+        cases hE
+      have hv : sha2View (st, E) (.inner k o msg) = none :=
+        srcCache_apply_of_forall_not hnone
+      rw [randomOracle_run_bind_of_none hE]
+      erw [randomOracle_run_bind_of_none hv]
+      refine Sha2StepDom.bind _ fun e _ => ?_
+      have hsrc := sha2Src_role_add (st' := st)
+        (show (sha2RoleSpec vp).Range (.inner k o msg) from e) rfl hinv hE
+      have hb₁ := not_sha2Bad_of_src_add hsrc hb hnone
+      rw [← sha2View_eq_cacheQuery hsrc hb₁]
+      exact sha2StepDom_pr_of_inner k o msg hb₁ (QueryCache.cacheQuery_self _ _ _)
 
 end SLHDSA.Security
