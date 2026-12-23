@@ -212,7 +212,7 @@ digest it holds, else a fresh value. -/
     OracleComp (unifSpec + sha2ExtSpec vp) ((sha2SigSpec vp).Range q)
   | .thash s k xs => extRole vp (.thash s k xs)
   | .dig _ => pure ()
-  | .blk x c => extBl vp (x, c)
+  | .blk x c _ => extBl vp (x, c)
   | .inner _ => pure ()
   | .outer y => extPr vp y
 
@@ -222,7 +222,7 @@ digest it holds, else a fresh value. -/
     OracleComp (unifSpec + sha2ExtSpec vp) Unit
   | .thash .. => pure ()
   | .dig x => do let _ ← extRole vp (sha2DigRole vp x); pure ()
-  | .blk x c => do
+  | .blk x c _ => do
       let _ ← extRole vp (sha2DigRole vp x)
       let _ ← extTl vp (x, c)
       pure ()

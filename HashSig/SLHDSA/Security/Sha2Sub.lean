@@ -68,8 +68,8 @@ inductive Sha2SigQuery where
   | thash (pkSeed : Bytes vp.params.n) (adrsKey : Bytes 22) (xs : List (Bytes vp.params.n))
   /-- The digest step of `H_msg x`. -/
   | dig (x : Sha2HmsgIn vp)
-  /-- The part of `H_msg x` held by MGF1 block `c`. -/
-  | blk (x : Sha2HmsgIn vp) (c : ℕ)
+  /-- The part of `H_msg x` held by MGF1 block `c`, one of the blocks `H_msg` reads. -/
+  | blk (x : Sha2HmsgIn vp) (c : ℕ) (hc : c < sha2MgfBlocks vp)
   /-- The inner HMAC step of `PRF_msg y`. -/
   | inner (y : Sha2PrfIn vp)
   /-- `PRF_msg y`. -/
@@ -80,7 +80,7 @@ inductive Sha2SigQuery where
 @[expose] def Sha2SigQuery.Range : Sha2SigQuery vp → Type
   | .thash .. => Bytes vp.params.n
   | .dig _ => Unit
-  | .blk _ c => Bytes (sha2SliceLen vp c)
+  | .blk _ c _ => Bytes (sha2SliceLen vp c)
   | .inner _ => Unit
   | .outer _ => Bytes vp.params.n
 
@@ -99,9 +99,10 @@ abbrev sha2SubSpec := unifSpec + (sha2SigSpec vp + sha2RoleSpec vp)
   .hmsg x.1 x.2.1 (d.toList ++ mgfCounter c)
 
 /-- A `blk` signer query. -/
-@[expose] noncomputable def sigBlkQuery (x : Sha2HmsgIn vp) (c : ℕ) :
+@[expose] noncomputable def sigBlkQuery (x : Sha2HmsgIn vp) (c : ℕ)
+    (hc : c < sha2MgfBlocks vp) :
     OracleComp (sha2SigSpec vp) (Bytes (sha2SliceLen vp c)) :=
-  query (spec := sha2SigSpec vp) (.blk x c)
+  query (spec := sha2SigSpec vp) (.blk x c hc)
 
 /-- **A typed query of the scheme as signer queries.** -/
 @[expose] noncomputable def sha2SubImpl :
@@ -112,8 +113,8 @@ abbrev sha2SubSpec := unifSpec + (sha2SigSpec vp + sha2RoleSpec vp)
         (query (spec := sha2SigSpec vp) (.thash s k xs) : OracleComp _ (Bytes vp.params.n))
     | .inl (.hmsg r s root msg) => do
         let _ ← (query (spec := sha2SigSpec vp) (.dig (r, s, root, msg)) : OracleComp _ Unit)
-        let bs ← (List.range (sha2MgfBlocks vp)).mapM fun c =>
-          Vector.toList <$> sigBlkQuery vp (r, s, root, msg) c
+        let bs ← (List.range (sha2MgfBlocks vp)).attach.mapM fun c =>
+          Vector.toList <$> sigBlkQuery vp (r, s, root, msg) c.1 (List.mem_range.1 c.2)
         pure (bytesOfList vp.params.m bs.flatten)
     | .inr y => do
         let _ ← (query (spec := sha2SigSpec vp) (.inner y) : OracleComp _ Unit)
@@ -140,7 +141,7 @@ abbrev sha2SubSpec := unifSpec + (sha2SigSpec vp + sha2RoleSpec vp)
   | .inr (.inl (.dig x)) => do
       let _ ← hmsgQuery vp x.1 x.2.1 (x.2.2.1.toList ++ x.2.2.2)
       pure ()
-  | .inr (.inl (.blk x c)) => do
+  | .inr (.inl (.blk x c _)) => do
       let d ← hmsgQuery vp x.1 x.2.1 (x.2.2.1.toList ++ x.2.2.2)
       let b ← hmsgQuery vp x.1 x.2.1 (d.toList ++ mgfCounter c)
       pure (prefixBytes (sha2SliceLen vp c) b)
@@ -395,23 +396,23 @@ theorem run_simulateQ_romImpl_sigOnly_hmsg (r s root : Bytes vp.params.n) (msg :
               hmsgQuery vp r s (d.toList ++ mgfCounter c)) >>= fun bs =>
           pure (bytesOfList vp.params.m bs.flatten) := by
     change simulateQ (sha2SigOnlyImpl vp) (((query (spec := sha2SigSpec vp) (.dig (r, s, root, msg))
-      : OracleComp _ Unit)) >>= fun _ => (List.range (sha2MgfBlocks vp)).mapM (fun c =>
-        Vector.toList <$> sigBlkQuery vp (r, s, root, msg) c) >>= fun bs =>
+      : OracleComp _ Unit)) >>= fun _ => (List.range (sha2MgfBlocks vp)).attach.mapM (fun c =>
+        Vector.toList <$> sigBlkQuery vp (r, s, root, msg) c.1 (List.mem_range.1 c.2)) >>= fun bs =>
             pure (bytesOfList vp.params.m bs.flatten)) = _
     rw [simulateQ_bind]
     erw [simulateQ_spec_query]
     simp only [simulateQ_bind, simulateQ_list_mapM, simulateQ_pure]
-    have hb : ∀ a, simulateQ (sha2SigOnlyImpl vp) (Vector.toList <$>
-        sigBlkQuery vp (r, s, root, msg) a) =
+    have hb : ∀ a ha, simulateQ (sha2SigOnlyImpl vp) (Vector.toList <$>
+        sigBlkQuery vp (r, s, root, msg) a (List.mem_range.1 ha)) =
         hmsgQuery vp r s (root.toList ++ msg) >>= fun d =>
           (fun (b : Bytes (sha2Dl vp)) => (prefixBytes (sha2SliceLen vp a) b).toList) <$>
             hmsgQuery vp r s (d.toList ++ mgfCounter a) := by
-      intro a
+      intro a ha
       rw [simulateQ_map, sigBlkQuery]
       erw [simulateQ_spec_query]
       simp only [sha2SigOnlyImpl, sha2SigRoleImpl]
       rfl
-    simp only [hb]
+    rw [List.mapM_subtype hb, List.unattach_attach]
     rfl
   have hr : sha2RoleHashImpl vp (.inl (.hmsg r s root msg)) = sha2RoleHmsg vp r s root msg := rfl
   rw [hp, hr]
