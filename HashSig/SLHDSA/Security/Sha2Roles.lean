@@ -585,4 +585,90 @@ theorem encodeImpl_sha2Encoding_compose_sha2RoleImpl (hn : vp.params.n ≤ 32) :
       sha2RoleHashImpl_apply, sha2HashImpl_apply, sha2PrfMsgProg]
     rfl
 
+/-- The SHA-2 scheme is the scheme over the roles, encoded. -/
+theorem sha2RoleScheme_map_encodeImpl (hn : vp.params.n ≤ 32)
+    (optRand : PublicKeyCore (sha2Core vp) → ProbComp (sha2Core vp).Y)
+    (pkSeedDist : ProbComp (sha2Core vp).PkSeed) :
+    (sha2RoleScheme vp optRand pkSeedDist).map
+        (simulateQ' ((sha2Encoding vp hn pkSeed).encodeImpl ∘ₛ liftTypedImpl)) =
+      sha2RomScheme vp optRand pkSeedDist := by
+  rw [sha2RoleScheme, map_simulateQ'_map_simulateQ', encodeImpl_sha2Encoding_compose_sha2RoleImpl]
+  rfl
+
+/-! ## The routed adversary -/
+
+section Routed
+
+variable {optRand : PublicKeyCore (sha2Core vp) → ProbComp (sha2Core vp).Y}
+  {pkSeedDist : ProbComp (sha2Core vp).PkSeed}
+
+variable (vp) in
+/-- **The routed adversary.** An adversary against `sha2RomScheme`, which queries the SHA-2 oracle
+on tagged byte strings, as an adversary against `sha2RoleScheme` at the same `opt_rand` source and
+public-seed distribution: at its public key it reads each raw string by `sha2Classify` at the
+public seed, queries the role, and keeps the tail of each answer in a table. -/
+@[expose] noncomputable def sha2RouteAdv (hn : vp.params.n ≤ 32)
+    (adv : UnforgeableAdversary (sha2RomScheme vp optRand pkSeedDist)) :
+    UnforgeableAdversary (sha2RoleScheme vp optRand pkSeedDist) :=
+  (adv.mapOracles liftRawImpl (sigAlg' := (sha2RoleScheme vp optRand pkSeedDist).map
+      (simulateQ' liftTypedImpl))).route
+    (fun pk => (sha2Encoding vp hn pk.pkSeed).tableRouter) ∅
+
+/-- **The budget of the routed adversary.** It makes at most as many role queries as the adversary
+makes queries of the SHA-2 oracle, and as many signing queries. -/
+theorem romQueryBound_sha2RouteAdv (hn : vp.params.n ≤ 32)
+    {adv : UnforgeableAdversary (sha2RomScheme vp optRand pkSeedDist)} {qh qs : ℕ}
+    (hadv : adv.RomQueryBound qh qs) : (sha2RouteAdv vp hn adv).RomQueryBound qh qs :=
+  RandomOracleEncoding.romQueryBound_route_tableRouter hadv ∅
+
+end Routed
+
+/-! ## The bound at a fixed public seed -/
+
+section Bound
+
+variable {optRand : PublicKeyCore (sha2Core vp) → ProbComp (sha2Core vp).Y}
+
+/-- The strong advantage against `sha2RomScheme` is the probability that the transcript of its
+experiment, run in the random oracle model of the SHA-2 oracle from the empty cache, wins
+strongly. -/
+theorem sha2StrongAdvantage_eq {pkSeedDist : ProbComp (sha2Core vp).PkSeed}
+    (adv : StrongUnforgeableAdversary (sha2RomScheme vp optRand pkSeedDist)) :
+    sha2StrongAdvantage vp adv = Pr{let z ← (simulateQ sha2Spec.romImpl
+      (unforgeableTranscriptExperiment adv.toUnforgeableAdversary)).run ∅}[
+        z.1.strongWins = true] := by
+  rw [prEvent_eq_evalDist_decide, sha2StrongAdvantage_def, strongUnforgeableAdvantage,
+    ProbCompRuntime.rom_evalDist, ← map_strongWins_unforgeableTranscriptExperiment]
+  congr 1
+  simp only [simulateQ_map, StateT.run'_eq, StateT.run_map, Functor.map_map, bind_pure_comp,
+    Bool.decide_eq_true]
+
+/-- **SLH-DSA over the SHA-2 oracle, routed to the roles.** At a fixed public seed, the strong
+forging advantage of an adversary against `sha2RomScheme` is at most the probability that, in the
+run of `sha2RoleScheme` against the routed adversary in the random oracle model of the roles, the
+transcript wins strongly or two distinct cached roles have the same SHA-2 input string
+(`RandomOracleEncoding.Clash`). -/
+theorem sha2StrongAdvantage_pure_le (hn : vp.params.n ≤ 32) (pkSeed : (sha2Core vp).PkSeed)
+    (adv : StrongUnforgeableAdversary (sha2RomScheme vp optRand (pure pkSeed))) :
+    sha2StrongAdvantage vp adv ≤
+      Pr{let z ← (simulateQ (sha2RoleSpec vp).romImpl (unforgeableTranscriptExperiment
+          (sha2RouteAdv vp hn adv.toUnforgeableAdversary))).run ∅}[
+        z.1.strongWins = true ∨ (sha2Encoding vp hn pkSeed).Clash z.2] := by
+  have hE : ∀ z ∈ support (sha2RoleScheme vp optRand (pure pkSeed)).keygen,
+      sha2Encoding vp hn z.1.pkSeed = sha2Encoding vp hn pkSeed := fun z hz => by
+    have hz' : z ∈ support (romScheme (sha2Core vp) (Equiv.refl _) optRand (pure pkSeed)).keygen :=
+      support_simulateQ_subset (sha2RoleImpl vp) _ (by simpa [sha2RoleScheme] using hz)
+    exact congrArg (sha2Encoding vp hn) (pkSeed_eq_of_mem_support_romScheme_keygen _ _ hz')
+  have h := fun a : UnforgeableAdversary ((sha2RoleScheme vp optRand (pure pkSeed)).map
+      (simulateQ' ((sha2Encoding vp hn pkSeed).encodeImpl ∘ₛ liftTypedImpl))) =>
+    RandomOracleEncoding.prEvent_simulateQ_romImpl_run_unforgeableTranscriptExperiment_le
+      (sha2Encoding vp hn pkSeed) a
+      (Ek := fun pk : PublicKeyCore (sha2Core vp) => sha2Encoding vp hn pk.pkSeed) hE
+      (fun o => o.strongWins = true)
+  rw [sha2RoleScheme_map_encodeImpl] at h
+  rw [sha2StrongAdvantage_eq]
+  exact h adv.toUnforgeableAdversary
+
+end Bound
+
 end SLHDSA.Security

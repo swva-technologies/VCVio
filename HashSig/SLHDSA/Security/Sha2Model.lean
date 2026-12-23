@@ -235,6 +235,16 @@ noncomputable def sha2StrongAdvantage
   strongUnforgeableAdvantage sha2Runtime adv
 
 variable {vp} in
+/-- The strong forging advantage against `sha2RomScheme` is the strong unforgeability advantage
+under `sha2Runtime`. -/
+theorem sha2StrongAdvantage_def
+    {optRand : PublicKeyCore (sha2Core vp) → ProbComp (sha2Core vp).Y}
+    {pkSeedDist : ProbComp (sha2Core vp).PkSeed}
+    (adv : StrongUnforgeableAdversary (sha2RomScheme vp optRand pkSeedDist)) :
+    sha2StrongAdvantage vp adv = strongUnforgeableAdvantage sha2Runtime adv := by
+  rw [sha2StrongAdvantage]
+
+variable {vp} in
 /-- The forging advantage against `sha2RomScheme` is at most the strong forging advantage of the
 same adversary program. -/
 theorem sha2Advantage_le_sha2StrongAdvantage
