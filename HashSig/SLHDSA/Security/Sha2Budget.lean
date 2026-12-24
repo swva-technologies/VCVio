@@ -11,20 +11,20 @@ public import HashSig.SLHDSA.Security.Sha2BadBound
 # The budget of the SHA-2 simulated world
 
 The potential `sha2Pot` of the simulated world counts the answers of the role oracle at counted
-roles (`hmsg`, inner and outer strings) and at `hmsg` roles. Each step of the simulated world with
-the signer's extra queries (`sha2TImpl true`) adds at most one answer of each kind, and only at a
-counted query of the split interface: a role query at a counted role, or a signer query other
-than a tweakable hash. A run of a program making at most `n` such queries therefore adds at most
-`n` answers (`sha2CntSet_encard_le_of_mem_support_run_simulateQ_sha2TImpl`).
+roles (`hmsg`, inner and outer strings) and at `hmsg` roles. For a set of roles `R` containing no
+tweakable-hash role, each step of the simulated world with the signer's extra queries
+(`sha2TImpl true`) adds at most one answer at a role of `R`, and only at a query of the split
+interface satisfying `Sha2SubRoleQuery R`: a role query at a role of `R`, or a signer query whose
+digest or inner string is in `R`. A run of a program making at most `n` such queries therefore adds
+at most `n` answers at roles of `R`.
 
 ## Main statements
 
-* `sha2CntSet_encard_le_of_mem_support_run_simulateQ_romImpl`,
-  `sha2HCntSet_encard_le_of_mem_support_run_simulateQ_romImpl`: the lazy oracles add one answer
-  per counted query.
-* `sha2CntSet_encard_le_of_mem_support_run_simulateQ_sha2TImpl`,
-  `sha2HCntSet_encard_le_of_mem_support_run_simulateQ_sha2TImpl`: the simulated world adds one
-  answer per counted query of the split interface.
+* `sha2RoleSet_encard_le_of_mem_support_run_simulateQ_romImpl`: the lazy oracles add one answer
+  per role query.
+* `isQueryBoundP_sha2SimImpl_run`: a step of the simulator queries at most one role of `R`.
+* `sha2RoleSet_encard_le_of_mem_support_run_simulateQ_sha2TImpl`: the simulated world adds one
+  answer per query satisfying `Sha2SubRoleQuery R`.
 -/
 
 public section
@@ -76,7 +76,7 @@ local macro "qb_pure" : tactic =>
 
 variable (vp) in
 /-- A query of the lazy oracles at a role satisfying `R`. -/
-def Sha2RoleQuery (R : Sha2Role vp → Prop) : (unifSpec + sha2ExtSpec vp).Domain → Prop
+@[expose] def Sha2RoleQuery (R : Sha2Role vp → Prop) : (unifSpec + sha2ExtSpec vp).Domain → Prop
   | .inr (.inl j) => R j
   | _ => False
 
@@ -87,7 +87,8 @@ noncomputable instance (R : Sha2Role vp → Prop) : DecidablePred R := Classical
 
 variable (vp) in
 /-- The roles satisfying `R` at which the role oracle holds an answer. -/
-def sha2RoleSet (R : Sha2Role vp → Prop) (E : (sha2ExtSpec vp).QueryCache) : Set (Sha2Role vp) :=
+@[expose] def sha2RoleSet (R : Sha2Role vp → Prop) (E : (sha2ExtSpec vp).QueryCache) :
+    Set (Sha2Role vp) :=
   {j | R j ∧ (E (.inl j)).isSome}
 
 /-- A query of the lazy oracles adds at most its role to the roles holding an answer. -/
@@ -194,7 +195,7 @@ variable (vp) in
 /-- A query of the split interface whose step in the simulated world with the signer's extra
 queries queries a role satisfying `R`, other than a tweakable hash: a role query at such a role,
 or a signer query whose digest or inner string satisfies `R`. -/
-def Sha2SubRoleQuery (R : Sha2Role vp → Prop) : (sha2SubSpec vp).Domain → Prop
+@[expose] def Sha2SubRoleQuery (R : Sha2Role vp → Prop) : (sha2SubSpec vp).Domain → Prop
   | .inr (.inr j) => R j
   | .inr (.inl (.dig x)) => R (sha2DigRole vp x)
   | .inr (.inl (.blk x _ _)) => R (sha2DigRole vp x)
