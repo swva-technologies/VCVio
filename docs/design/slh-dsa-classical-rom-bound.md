@@ -94,7 +94,16 @@ requests. That game transport and its query budget are not formalised. Determini
 consistency at arbitrary widths is proved in `VCVio/Algorithms/KeccakPrefix.lean`; it does not by
 itself establish the adversarial game transport.
 
-**What is not proved.** The SHA-2 parameter sets have no byte-level model. The pure-mode wire interface is covered by
+**The SHA-2 parameter sets.** With SHA-256 and SHA-512 as random oracles on byte strings at the
+FIPS 205 §11.2 layouts (`sha2RomScheme`), the strong advantage over the uniform public seed is at
+most `securityBound p 2^{8n} 2 1 q_h q_s + sha2BadBound vp q_h q_s + 3 / 2^{8n}`, in both signing
+modes (`sha2StrongAdvantage_le_sha2Bound_validatedParams`, `HashSig/SLHDSA/Security/Sha2Bound.lean`).
+At `q_h = q_s = 2^64` its per-query levels are 125.67 (128s), 125.24 (128f), 189.60 (192s), 189.62
+(192f), 253.41 (256s) and 253.34 (256f), computed from the three-oracle levels below. The
+model hides the Merkle–Damgård structure of SHA-2 (length extension, the compression function);
+see eprint 2022/1061.
+
+**What is not proved.** The pure-mode wire interface is covered by
 `wireStrongAdvantage_le_securityBound_validatedParams` and its hedged form, using the canonical
 parsers already proved in `Codec.lean`. Prehash-mode security still needs collision accounting:
 colliding prehashes can turn distinct external messages into the same internal message. Of the levels below,
