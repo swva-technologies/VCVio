@@ -22,7 +22,7 @@ In the deferred world (`sha2DeferImpl`), two sources of a role can come to disag
   oracle;
 * `Sha2InnerColl`: two inner HMAC strings under one key have the same digest;
 * `Sha2OuterHit`: an outer HMAC string at an inner digest holds an answer of the role oracle;
-* `Sha2RootHit`: a recorded digest begins with the public root.
+* `Sha2RootHit`: a digest at an `hmsg` string begins with the public root.
 
 It then shows how the sources of a state change when the deferred world draws a new answer.
 
@@ -72,17 +72,18 @@ variable (vp) in
     E (.inl (.inner k o msg)) = some e ∧ (E (.inl (.outer k e))).isSome
 
 variable (vp) in
-/-- A digest the simulator recorded begins with the public root `ρ`. -/
-@[expose] def Sha2RootHit (ρ : Bytes vp.params.n) (st : Sha2SimState vp) : Prop :=
-  ∃ (r s : Bytes vp.params.n) (d : Bytes (sha2Dl vp)) (x : Sha2HmsgIn vp),
-    st.revH (r, s, d) = some x ∧ d.toList.take vp.params.n = ρ.toList
+/-- An `hmsg` string at least `n` bytes after the seed holds an answer of the role oracle that
+begins with the public root `ρ`. -/
+@[expose] def Sha2RootHit (ρ : Bytes vp.params.n) (E : (sha2ExtSpec vp).QueryCache) : Prop :=
+  ∃ (r s : Bytes vp.params.n) (rest : List Byte) (d : Bytes (sha2Dl vp)),
+    vp.params.n ≤ rest.length ∧ E (.inl (.hmsg r s rest)) = some d ∧
+      d.toList.take vp.params.n = ρ.toList
 
 variable (vp) in
 /-- **Some hazard holds.** -/
-@[expose] def Sha2Hazard (ρ : Bytes vp.params.n)
-    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) : Prop :=
-  Sha2DigColl vp p.2 ∨ Sha2BlkHit vp p.2 ∨ Sha2InnerColl vp p.2 ∨ Sha2OuterHit vp p.2 ∨
-    Sha2RootHit vp ρ p.1
+@[expose] def Sha2Hazard (ρ : Bytes vp.params.n) (E : (sha2ExtSpec vp).QueryCache) : Prop :=
+  Sha2DigColl vp E ∨ Sha2BlkHit vp E ∨ Sha2InnerColl vp E ∨ Sha2OuterHit vp E ∨
+    Sha2RootHit vp ρ E
 
 /-! ## What the deferred world keeps -/
 
