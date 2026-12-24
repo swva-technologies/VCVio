@@ -493,4 +493,92 @@ theorem sha2TImpl_post (t : (sha2SubSpec vp).Domain)
                       simp at hi
                   pr := fun y hy => absurd (hE _ (by simp) (by simp)) hy }
 
+/-! ## Domination -/
+
+theorem sha2TImpl_run_unif (n : ℕ) (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp true (.inl n)).run p = (fun u => (u, p)) <$> ($[0..n] : ProbComp _) := by
+  rw [sha2TImpl_run]
+  change (_ <$> (simulateQ (sha2ExtSpec vp).romImpl
+    ((liftM (query (spec := unifSpec + sha2ExtSpec vp) (.inl n)) :
+      StateT (Sha2SimState vp) (OracleComp (unifSpec + sha2ExtSpec vp)) _).run p.1)).run p.2) = _
+  simp [unifFwdImpl]
+  rfl
+
+theorem sha2W1SubImpl_run_unif (n : ℕ) (c : (sha2RoleSpec vp).QueryCache) :
+    (sha2W1SubImpl vp (.inl n)).run c = (fun u => (u, c)) <$> ($[0..n] : ProbComp _) := by
+  change (simulateQ (sha2RoleSpec vp).romImpl
+    (query (spec := unifSpec + sha2RoleSpec vp) (.inl n) : OracleComp _ _)).run c = _
+  simp [unifFwdImpl]
+  rfl
+
+/-- **Every step of the simulated world is dominated by the role world's step.** -/
+theorem sha2TImpl_stepDom (t : (sha2SubSpec vp).Domain)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
+    Sha2StepDom ((sha2TImpl vp true t).run p) ((sha2W1SubImpl vp t).run (sha2View p)) := by
+  rcases t with n | q | j
+  · rw [sha2TImpl_run_unif, sha2W1SubImpl_run_unif]
+    refine Sha2StepDom.of_map ⟨fun z => (z.1, sha2View z.2), ?_, fun _ _ _ => rfl⟩
+    rw [Functor.map_map]
+  · cases q with
+    | thash s k xs => exact Sha2StepDom.of_map (sha2Step_sig_thash s k xs p hinv hb)
+    | dig x => exact Sha2StepDom.of_map (sha2Step_sig_dig x p hinv hb)
+    | inner y => exact Sha2StepDom.of_map (sha2Step_sig_inner y p hinv hb)
+    | outer y => exact sha2StepDom_sig_outer y.skPrf y.optRand y.msg p hinv hb
+    | blk x c hc => exact sha2StepDom_sig_blk x c hc p hinv hb
+  · cases j with
+    | thash s k xs => exact Sha2StepDom.of_map (sha2Step_sim_thash s k xs p hinv hb)
+    | other x => exact Sha2StepDom.of_map (sha2Step_sim_other x p hinv hb)
+    | inner k o msg => exact Sha2StepDom.of_map (sha2Step_sim_inner k o msg p hinv hb)
+    | outer k e => exact sha2StepDom_sim_outer k e p hinv hb
+    | hmsg r s rest => exact sha2StepDom_sim_hmsg r s rest p hinv hb
+
+theorem sha2TImpl_preservesInv : QueryImpl.PreservesInv (sha2TImpl vp true) Sha2Inv :=
+  fun t p hp _ hz => (sha2TImpl_post t p hp hz).inv hp
+
+/-- Bad states of the invariant stay bad states of the invariant. -/
+theorem sha2TImpl_preservesBadInv :
+    QueryImpl.PreservesInv (sha2TImpl vp true) (fun p => sha2Bad p ∧ Sha2Inv p) :=
+  fun t p hp _ hz => ⟨(sha2TImpl_post t p hp.2 hz).bad hp.1, (sha2TImpl_post t p hp.2 hz).inv hp.2⟩
+
+/-- **The role world is dominated by the simulated world until a bad state of the invariant.** -/
+theorem sha2TImpl_dominatedUntilBad :
+    QueryImpl.DominatedUntilBad (sha2TImpl vp true) (sha2W1SubImpl vp) sha2View Sha2Inv
+      (fun p => sha2Bad p ∧ Sha2Inv p) := fun t p hinv hb Q => by
+  refine le_trans (prEvent_mono_of_support _ _ _ fun z hz h => ⟨h.1, fun hbz => h.2 ⟨hbz,
+    (sha2TImpl_post t p hinv hz).inv hinv⟩⟩) (sha2TImpl_stepDom t p hinv (fun h => hb ⟨h, hinv⟩) Q)
+
+/-! ## Runs from the empty state -/
+
+/-- The empty state of the simulated world keeps the invariant. -/
+theorem sha2Inv_init : Sha2Inv (Sha2SimState.init vp, (∅ : (sha2ExtSpec vp).QueryCache)) where
+  revH _ _ _ _ h := by simp [Sha2SimState.init] at h
+  revI _ _ _ _ h := by simp [Sha2SimState.init] at h
+  blTl _ := by simp
+  blDig _ h := by simp at h
+  prInner _ h := by simp at h
+  memoInner _ _ _ := by simp [Sha2SimState.init]
+
+/-- The empty state of the simulated world shows the empty role cache. -/
+theorem sha2View_init : sha2View (Sha2SimState.init vp, (∅ : (sha2ExtSpec vp).QueryCache)) = ∅ := by
+  refine QueryCache.ext fun j => ?_
+  refine (srcCache_apply_of_forall_not fun v hv => ?_).trans rfl
+  rcases hv with h | h | h | h
+  · simp at h
+  · simp [Sha2SimState.init] at h
+  · cases j <;> simp [Sha2BlkSrc] at h
+  · cases j <;> simp [Sha2OutSrc] at h
+
+/-- **A run of the role world is dominated by a run of the simulated world until bad**: every
+event of the role world's run is at most the probability that the simulated world's run, read
+through `sha2View`, shows it, or ends in a bad state. -/
+theorem prEvent_simulateQ_sha2W1SubImpl_le {α : Type} (oa : OracleComp (sha2SubSpec vp) α)
+    (P : α × (sha2RoleSpec vp).QueryCache → Prop) :
+    Pr{let z ← (simulateQ (sha2W1SubImpl vp) oa).run ∅}[P z] ≤
+      Pr{let z ← (simulateQ (sha2TImpl vp true) oa).run (Sha2SimState.init vp, ∅)}[
+        P (z.1, sha2View z.2) ∨ sha2Bad z.2] := by
+  have h := sha2TImpl_dominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad sha2TImpl_preservesInv
+    sha2TImpl_preservesBadInv oa (Sha2SimState.init vp, ∅) sha2Inv_init P
+  rw [sha2View_init] at h
+  exact h.trans (prEvent_mono_of_support _ _ _ fun z _ hz => hz.imp id And.left)
+
 end SLHDSA.Security

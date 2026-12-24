@@ -475,22 +475,6 @@ theorem of_evalDistEq_or_bad (h : ∀ t s, inv s → ¬bad s →
   · rw [prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => hz'.2 (hbad z hz)]
     exact zero_le
 
-/-- **Domination until bad by a coupling map.** `impl₁` is dominated by `impl₂` until `bad` through
-`f` if, from every state satisfying `inv` and not `bad`, the step of `impl₂` from the mapped state
-is equal in distribution to the step of `impl₁` read through a map `φ`, and `φ` reads every
-possible non-bad outcome of `impl₁` as its answer and mapped post-state. -/
-theorem of_evalDistEq_map (h : ∀ t s, inv s → ¬bad s →
-      ∃ φ : spec.Range t × σ₁ → spec.Range t × σ₂,
-        (impl₂ t).run (f s) =ᵈ φ <$> (impl₁ t).run s ∧
-          ∀ z ∈ support ((impl₁ t).run s), ¬bad z.2 → φ z = (z.1, f z.2)) :
-    DominatedUntilBad impl₁ impl₂ f inv bad := by
-  intro t s hs hb Q
-  obtain ⟨φ, he, hφ⟩ := h t s hs hb
-  calc Pr{let z ← (impl₁ t).run s}[Q (z.1, f z.2) ∧ ¬bad z.2]
-      ≤ Pr{let z ← (impl₁ t).run s}[Q (φ z)] :=
-        prEvent_mono_of_support _ _ _ fun z hz hq => by rw [hφ z hz hq.2]; exact hq.1
-    _ = Pr{let z ← (impl₂ t).run (f s)}[Q z] := by rw [he.prEvent_eq, prEvent_map]
-
 end QueryImpl.DominatedUntilBad
 
 /-! ## Stopping a simulation -/
