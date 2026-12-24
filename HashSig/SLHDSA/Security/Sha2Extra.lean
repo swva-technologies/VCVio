@@ -62,6 +62,65 @@ theorem fst_map_randomOracle_run_bind_romImpl {α : Type} (t : ι)
       exact EvalDistEq.bind_right _ fun z => by
         simpa only [map_bind] using ih z.1 z.2
 
+/-- Two queries in the random oracle model commute: their answers and the final cache have the same
+joint law in either order. -/
+theorem romImpl_run_bind_run_swap {γ : Type} (t u : (unifSpec + spec).Domain)
+    (E : spec.QueryCache)
+    (g : (unifSpec + spec).Range t → (unifSpec + spec).Range u → spec.QueryCache → ProbComp γ) :
+    ((spec.romImpl t).run E >>= fun z =>
+        (spec.romImpl u).run z.2 >>= fun y => g z.1 y.1 y.2) =ᵈ
+      ((spec.romImpl u).run E >>= fun y =>
+        (spec.romImpl t).run y.2 >>= fun z => g z.1 y.1 z.2) := by
+  -- A uniform draw leaves the cache alone and commutes with everything; two oracle queries
+  -- commute by `randomOracle.evalDist_run_bind_run_swap`.
+  rcases t with n | t <;> rcases u with n' | u
+  · simp only [roSim.run_apply_inl, bind_map_left]
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  · simp only [roSim.run_apply_inl, bind_map_left]
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  · simp only [roSim.run_apply_inl, bind_map_left]
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  · let _ : MeasurableSpace γ := ⊤
+    exact _root_.EvalDistEq.of_evalDist_eq (randomOracle.evalDist_run_bind_run_swap t u E g)
+
+/-- A query in the random oracle model commutes with a program run against the same oracle. -/
+theorem romImpl_run_bind_simulateQ_run_swap {α γ : Type} (t : (unifSpec + spec).Domain)
+    (X : OracleComp (unifSpec + spec) α) (E : spec.QueryCache)
+    (f : (unifSpec + spec).Range t → α → spec.QueryCache → ProbComp γ) :
+    ((spec.romImpl t).run E >>= fun z =>
+        (simulateQ spec.romImpl X).run z.2 >>= fun w => f z.1 w.1 w.2) =ᵈ
+      ((simulateQ spec.romImpl X).run E >>= fun w =>
+        (spec.romImpl t).run w.2 >>= fun z => f z.1 w.1 z.2) := by
+  induction X using OracleComp.inductionOn generalizing E with
+  | pure a =>
+    simp only [simulateQ_pure, StateT.run_pure, pure_bind]
+    exact EvalDistEq.rfl
+  | query_bind u k ih =>
+    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
+    refine (romImpl_run_bind_run_swap t u E fun a b c =>
+      (simulateQ spec.romImpl (k b)).run c >>= fun w => f a w.1 w.2).trans ?_
+    exact EvalDistEq.bind_right _ fun y => ih y.1 y.2
+
+/-- **Two programs run against the same random oracle commute**: their results and the final cache
+have the same joint law in either order. -/
+theorem simulateQ_romImpl_run_bind_swap {α β γ : Type} (X : OracleComp (unifSpec + spec) α)
+    (Y : OracleComp (unifSpec + spec) β) (E : spec.QueryCache)
+    (f : α → β → spec.QueryCache → ProbComp γ) :
+    ((simulateQ spec.romImpl Y).run E >>= fun y =>
+        (simulateQ spec.romImpl X).run y.2 >>= fun x => f x.1 y.1 x.2) =ᵈ
+      ((simulateQ spec.romImpl X).run E >>= fun x =>
+        (simulateQ spec.romImpl Y).run x.2 >>= fun y => f x.1 y.1 y.2) := by
+  induction Y using OracleComp.inductionOn generalizing E with
+  | pure b =>
+    simp only [simulateQ_pure, StateT.run_pure, pure_bind]
+    exact EvalDistEq.rfl
+  | query_bind u k ih =>
+    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
+    refine (EvalDistEq.bind_right _
+      fun (y : (unifSpec + spec).Range u × spec.QueryCache) => ih y.1 y.2).trans ?_
+    exact romImpl_run_bind_simulateQ_run_swap u X E fun a x c =>
+      (simulateQ spec.romImpl (k a)).run c >>= fun y => f x y.1 y.2
+
 /-- **A discarded computation in the random oracle model.** Running `Y`, discarding its result,
 and then `X`, gives `X`'s result with the law it has when `X` runs alone. -/
 theorem fst_map_run_simulateQ_romImpl_bind_discard {α β : Type}
