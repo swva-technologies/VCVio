@@ -395,7 +395,14 @@ consistency at all widths is proved in `VCVio/Algorithms/KeccakPrefix.lean`. At
 (256f), 254.41 and 254.27 in hedged signing, equal, to two decimals, to the per-seed levels
 outside the weak set; the bound at every seed, weak seeds included, is at 253.68 and 253.59, and
 at 254.00 and 253.89 in hedged signing.
-Not proved: a byte-level model of SHA-2, prehash collision accounting, the variable-length-XOF
+The SHA-2 parameter sets have their own byte-level model, SHA-256 and SHA-512 as random oracles on
+byte strings at the §11.2 layouts (`sha2RomScheme`, `Security/Sha2Model.lean`), identified with
+FIPS 205 (`Security/Sha2Conformance.lean`), and its bound over the uniform public seed,
+`securityBound p 2^{8n} 2 1 q_h q_s + sha2BadBound vp q_h q_s + 3 / 2^{8n}` in both signing modes
+(`sha2StrongAdvantage_le_sha2Bound_validatedParams`, `Security/Sha2Bound.lean`). The model hides
+the Merkle–Damgård structure of SHA-2.
+
+Not proved: a proof on the SHA-2 compression function, prehash collision accounting, the variable-length-XOF
 game transport, and complete FIPS conformance. The pure-mode SHAKE wire game is covered by
 `wireStrongAdvantage_le_securityBound_validatedParams` and its hedged form. See the
 [validated review follow-up](slh-dsa-classical-rom-bound.md#validated-review-follow-up-2026-10-23)

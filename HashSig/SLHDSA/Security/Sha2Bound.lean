@@ -38,10 +38,10 @@ the FIPS 205 sets). The first term is the bound of the three-oracle model. The s
 `Mh = (qs + 1)(B + 1) + qh` and `B` the number of MGF1 blocks, is for the simulation of the
 oracle by its roles to go wrong: a fresh digest that lands on a string or digest already present
 (`M² / 2^(8 dl)`), or a fresh `H_msg` digest that begins with the public root, so that a string
-built on it can read as an `H_msg` string (`Mh / 256 ^ n`). The third is the probability that the uniform public seed
-is one of `0^n`, `0x36^n` and `0x5c^n`, at which an `H_msg` string can read as a tweakable-hash
-string or an HMAC string. `optRand` is arbitrary: the bound holds in hedged and deterministic
-signing.
+built on it can read as an `H_msg` string (`Mh / 256 ^ n`). The third is the probability that
+the uniform public seed is one of `0^n`, `0x36^n` and `0x5c^n`, at which an `H_msg` string can
+read as a tweakable-hash string or an HMAC string. `optRand` is arbitrary: the bound holds in
+hedged and deterministic signing.
 
 ## The proof
 
