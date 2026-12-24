@@ -181,6 +181,12 @@ table. -/
   | .inr (.inr (.inr (.inl i))) => sha2PrivQuery vp (.inr (.inr (.inl i)))
   | .inr (.inr (.inr (.inr y))) => liftM (sha2PrfVal vp <$> typedQuery vp (.inr y))
 
+/-- The typed world passes a uniform draw through. -/
+theorem sha2TypedExtImpl_apply_inl (n : ℕ) :
+    sha2TypedExtImpl vp (.inl n) =
+      liftM (query (spec := unifSpec + hashSpec (sha2Core vp)) (.inl n) :
+        OracleComp (unifSpec + hashSpec (sha2Core vp)) (Fin (n + 1))) := rfl
+
 /-- The cache of the oracles of the simulated world that a private table and a typed cache make
 up. -/
 @[expose] def sha2Merge
@@ -219,6 +225,10 @@ cache. -/
           fun _ => extBl vp i
       else extBl vp i
   | .inr (.inr (.inr t)) => query (spec := unifSpec + sha2ExtSpec vp) (.inr (.inr (.inr t)))
+
+/-- The touching oracle passes a uniform draw through. -/
+theorem sha2TouchImpl_apply_inl (n : ℕ) :
+    sha2TouchImpl vp (.inl n) = query (spec := unifSpec + sha2ExtSpec vp) (.inl n) := rfl
 
 /-- The random oracle model of the oracles of the simulated world, with the parts of all blocks
 of an input queried at once. -/

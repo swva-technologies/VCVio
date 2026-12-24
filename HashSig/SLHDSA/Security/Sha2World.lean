@@ -54,6 +54,11 @@ through, a typed query is evaluated by `sha2RoleHashImpl`. -/
       (query (spec := unifSpec + sha2RoleSpec vp) (.inr j) :
         OracleComp _ ((sha2RoleSpec vp).Range j))
 
+/-- The common interface passes a uniform draw through. -/
+theorem sha2CommonImpl_apply_inl (n : ℕ) :
+    sha2CommonImpl vp (.inl n) =
+      (query (spec := unifSpec + sha2RoleSpec vp) (.inl n) : OracleComp _ (Fin (n + 1))) := rfl
+
 /-- **The role world on the common interface**: the random oracle model of the roles, through
 `sha2CommonImpl`. -/
 @[expose] noncomputable def sha2W1Impl :

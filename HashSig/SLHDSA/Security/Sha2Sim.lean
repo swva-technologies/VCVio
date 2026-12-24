@@ -240,6 +240,11 @@ digest it holds, else a fresh value. -/
       liftM ((if extra then sha2SigExtra vp q else pure ()) >>= fun _ => sha2SigBase vp q)
   | .inr (.inr j) => sha2SimRole vp j
 
+/-- The simulator answers a uniform draw by the uniform draw. -/
+theorem sha2SimImpl_apply_inl (extra : Bool) (n : ℕ) :
+    sha2SimImpl vp extra (.inl n) = liftM (query (spec := unifSpec + sha2ExtSpec vp) (.inl n) :
+      OracleComp (unifSpec + sha2ExtSpec vp) (Fin (n + 1))) := rfl
+
 /-- **The simulated world** as a handler whose state holds the simulator's state and the cache of
 the oracles. -/
 @[expose] noncomputable def sha2TImpl (extra : Bool) :

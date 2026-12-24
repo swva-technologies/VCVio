@@ -50,6 +50,11 @@ oracles of the simulated world answered by the typed oracles and a private table
   toFun j := StateT.mk fun s => (fun z => (z.1.1, (z.1.2, z.2))) <$>
     (simulateQ (sha2TypedExtImpl vp) ((sha2SimRole vp j).run s.1)).run s.2
 
+/-- A role query of the router runs the simulator of the role on the typed world. -/
+theorem sha2Router_apply_run (j : Sha2Role vp) (s : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2Router vp j).run s = (fun z => (z.1.1, (z.1.2, z.2))) <$>
+      (simulateQ (sha2TypedExtImpl vp) ((sha2SimRole vp j).run s.1)).run s.2 := rfl
+
 /-- The typed world on the common interface, holding the router. -/
 @[expose] noncomputable def sha2RoutedWorld :
     QueryImpl (sha2CommonSpec vp) (StateT ((hashSpec (sha2Core vp)).QueryCache ×
@@ -72,6 +77,10 @@ state, and the merged cache of the private table and the typed cache. -/
 @[expose] noncomputable def sha2SigBaseImpl :
     QueryImpl (sha2SigSpec vp) (OracleComp (unifSpec + sha2ExtSpec vp)) where
   toFun q := sha2SigBase vp q
+
+/-- A signer query is the signer's program for it. -/
+theorem sha2SigBaseImpl_apply (q : Sha2SigQuery vp) : sha2SigBaseImpl vp q = sha2SigBase vp q :=
+  rfl
 
 variable {vp}
 
@@ -192,6 +201,12 @@ variable (vp) in
       typedQuery vp (sha2HmsgIdx vp x)
   | .inner _ => pure ()
   | .outer y => sha2PrfVal vp <$> typedQuery vp (.inr y)
+
+/-- The typed signer reads a tweakable hash from the typed tweakable hash. -/
+theorem sha2SigTypedImpl_apply_thash (s : (sha2Core vp).PkSeed) (k : (sha2Core vp).AdrsKey)
+    (xs : List (sha2Core vp).Y) :
+    sha2SigTypedImpl vp (.thash s k xs) =
+      sha2ThashVal vp <$> typedQuery vp (sha2ThashIdx vp s k xs) := rfl
 
 /-- A lifted program leaves the private table alone. -/
 theorem run_liftM_stateT {σ α : Type} {ι' : Type} {spec' : OracleSpec ι'}

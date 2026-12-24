@@ -130,6 +130,11 @@ abbrev sha2SubSpec := unifSpec + (sha2SigSpec vp + sha2RoleSpec vp)
   | .inr (.inr j) =>
       (query (spec := sha2SubSpec vp) (.inr (.inr j)) : OracleComp _ ((sha2RoleSpec vp).Range j))
 
+/-- The split interface passes a uniform draw through. -/
+theorem sha2SubCommonImpl_apply_inl (n : ℕ) :
+    sha2SubCommonImpl vp (.inl n) =
+      (query (spec := sha2SubSpec vp) (.inl n) : OracleComp _ (Fin (n + 1))) := rfl
+
 /-- **The signer queries over the roles.** -/
 @[expose] noncomputable def sha2SigRoleImpl :
     QueryImpl (sha2SubSpec vp) (OracleComp (unifSpec + sha2RoleSpec vp)) where
@@ -154,6 +159,11 @@ abbrev sha2SubSpec := unifSpec + (sha2SigSpec vp + sha2RoleSpec vp)
   | .inr (.inr j) =>
       (query (spec := unifSpec + sha2RoleSpec vp) (.inr j) :
         OracleComp _ ((sha2RoleSpec vp).Range j))
+
+/-- The signer queries over the roles pass a uniform draw through. -/
+theorem sha2SigRoleImpl_apply_inl (n : ℕ) :
+    sha2SigRoleImpl vp (.inl n) =
+      (query (spec := unifSpec + sha2RoleSpec vp) (.inl n) : OracleComp _ (Fin (n + 1))) := rfl
 
 /-- **The role world on the split interface.** -/
 @[expose] noncomputable def sha2W1SubImpl :
@@ -318,6 +328,10 @@ theorem outerQuery_eq_roQuery (k : Bytes vp.params.n) (e : Bytes (sha2Dl vp)) :
 @[expose] noncomputable def sha2SigOnlyImpl :
     QueryImpl (sha2SigSpec vp) (OracleComp (unifSpec + sha2RoleSpec vp)) where
   toFun q := sha2SigRoleImpl vp (.inr (.inl q))
+
+/-- A signer query over the roles. -/
+theorem sha2SigOnlyImpl_apply (q : Sha2SigQuery vp) :
+    sha2SigOnlyImpl vp q = sha2SigRoleImpl vp (.inr (.inl q)) := rfl
 
 variable {vp}
 
