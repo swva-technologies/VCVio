@@ -243,4 +243,280 @@ theorem sha2Charge_sim_hmsg_none {ρ : Bytes vp.params.n} {st : Sha2SimState vp}
           · exact prEvent_uniformSample_take_eq_le ρ
       · exact sha2Pot_cacheQuery_hmsg u h₀
 
+/-! ## The charge of every step -/
+
+/-- A charge of `0` read off the step without the log: every outcome of the simulated world's
+step, with the query logged, is good. -/
+theorem sha2Charge_of_tImpl {ρ : Bytes vp.params.n} (t : (sha2SubSpec vp).Domain)
+    (s : Sha2DState vp)
+    (hg : ∀ y ∈ support ((sha2TImpl vp false t).run s.1),
+      Sha2Good vp ρ (y.2, s.2 ++ sha2StepLog vp t)) :
+    ∃ w : ℝ≥0∞, Pr{let z ← (sha2DTImpl vp t).run s}[¬Sha2Good vp ρ z.2] ≤ w ∧
+      ∀ z ∈ support ((sha2DTImpl vp t).run s), w + sha2Pot s.1.2 ≤ sha2Pot z.2.1.2 := by
+  refine sha2Charge_of_forall (fun z hz => ?_)
+    (fun z hz => sha2Pot_mono (sha2Pot_le_of_mem_support_sha2DTImpl hz))
+  rw [sha2DTImpl_run, support_map] at hz
+  obtain ⟨y, hy, rfl⟩ := hz
+  exact hg y hy
+
+/-- The outcomes of a step that queries one lazy oracle and maps its answer. -/
+theorem mem_support_map_randomOracle_run_cases {α : Type} {t₀ : (sha2ExtSpec vp).Domain}
+    {E : (sha2ExtSpec vp).QueryCache}
+    (F : (sha2ExtSpec vp).Range t₀ → (sha2ExtSpec vp).QueryCache → α) {z : α}
+    (hz : z ∈ support ((fun y => F y.1 y.2) <$> ((sha2ExtSpec vp).randomOracle t₀).run E)) :
+    ∃ u, z = F u E ∧ E t₀ = some u ∨ z = F u (E.cacheQuery t₀ u) ∧ E t₀ = none := by
+  rw [support_map] at hz
+  obtain ⟨y, hy, rfl⟩ := hz
+  rcases mem_support_randomOracle_run_cases hy with ⟨h, h'⟩ | ⟨h, h'⟩
+  · exact ⟨y.1, Or.inl ⟨by simp only [h'], h⟩⟩
+  · exact ⟨y.1, Or.inr ⟨by simp only [h'], h⟩⟩
+
+/-- The signer's tweakable-hash step without the extra queries. -/
+theorem sha2TImpl_false_sig_thash (s' k xs) (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp false (.inr (.inl (.thash s' k xs)))).run p = (fun y => (y.1, (p.1, y.2))) <$>
+      ((sha2ExtSpec vp).randomOracle (.inl (.thash s' k xs))).run p.2 := by
+  rw [sha2TImpl_false_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (extRole vp (.thash s' k xs))).run p.2 = _
+  rw [simulateQ_romImpl_extRole]
+  rfl
+
+/-- The signer's block step without the extra queries: the part of the block. -/
+theorem sha2TImpl_false_sig_blk (x : Sha2HmsgIn vp) (c : ℕ) (hc : c < sha2MgfBlocks vp)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp false (.inr (.inl (.blk x c hc)))).run p = (fun y => (y.1, (p.1, y.2))) <$>
+      ((sha2ExtSpec vp).randomOracle (.inr (.inl (x, c)))).run p.2 := by
+  rw [sha2TImpl_false_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (extBl vp (x, c))).run p.2 = _
+  erw [simulateQ_romImpl_roQuery]
+  rfl
+
+/-- The signer's `PRF_msg` step without the extra queries. -/
+theorem sha2TImpl_false_sig_outer (y : Sha2PrfIn vp)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp false (.inr (.inl (.outer y)))).run p = (fun y => (y.1, (p.1, y.2))) <$>
+      ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inr y)))).run p.2 := by
+  rw [sha2TImpl_false_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (extPr vp y)).run p.2 = _
+  erw [simulateQ_romImpl_roQuery]
+  rfl
+
+/-- The signer's digest step without the extra queries changes nothing. -/
+theorem sha2TImpl_false_sig_dig (x : Sha2HmsgIn vp)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp false (.inr (.inl (.dig x)))).run p =
+      pure ((() : (sha2SubSpec vp).Range (.inr (.inl (.dig x)))), p) := by
+  rw [sha2TImpl_false_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (pure () :
+    OracleComp (unifSpec + sha2ExtSpec vp) Unit)).run p.2 = _
+  rw [simulateQ_pure, StateT.run_pure]
+  exact map_pure _ _
+
+/-- The signer's inner step without the extra queries changes nothing. -/
+theorem sha2TImpl_false_sig_inner (y : Sha2PrfIn vp)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp false (.inr (.inl (.inner y)))).run p =
+      pure ((() : (sha2SubSpec vp).Range (.inr (.inl (.inner y)))), p) := by
+  rw [sha2TImpl_false_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (pure () :
+    OracleComp (unifSpec + sha2ExtSpec vp) Unit)).run p.2 = _
+  rw [simulateQ_pure, StateT.run_pure]
+  exact map_pure _ _
+
+/-- A charge of `0` for a simulator step whose outcomes, without the log, are good. -/
+theorem sha2Charge_of_sim {ρ : Bytes vp.params.n} (j : Sha2Role vp) (st : Sha2SimState vp)
+    (E : (sha2ExtSpec vp).QueryCache) (l : List (Sha2SigQuery vp))
+    (hg : ∀ y ∈ support ((sha2TImpl vp true (.inr (.inr j))).run (st, E)),
+      Sha2Good vp ρ (y.2, l)) :
+    ∃ w : ℝ≥0∞, Pr{let z ← (sha2DTImpl vp (.inr (.inr j))).run ((st, E), l)}[
+        ¬Sha2Good vp ρ z.2] ≤ w ∧
+      ∀ z ∈ support ((sha2DTImpl vp (.inr (.inr j))).run ((st, E), l)),
+        w + sha2Pot ((st, E), l).1.2 ≤ sha2Pot z.2.1.2 :=
+  sha2Charge_of_tImpl _ _ fun y hy => by
+    rw [show sha2StepLog vp (.inr (.inr j)) = [] from rfl, List.append_nil]
+    exact hg y (by rwa [sha2TImpl_false_role] at hy)
+
+/-- A simulator step answered from the memo keeps a good state. -/
+theorem sha2Good_sim_pure {ρ : Bytes vp.params.n} {j : Sha2Role vp} {st : Sha2SimState vp}
+    {E : (sha2ExtSpec vp).QueryCache} {l : List (Sha2SigQuery vp)}
+    (hg : Sha2Good vp ρ ((st, E), l)) {v : (sha2RoleSpec vp).Range j}
+    (h : (sha2SimRole vp j).run st = pure (v, st)) :
+    ∀ y ∈ support ((sha2TImpl vp true (.inr (.inr j))).run (st, E)), Sha2Good vp ρ (y.2, l) := by
+  intro y hy
+  rw [sha2TImpl_run_role_of_pure (p := (st, E)) v h] at hy
+  rw [show y.2 = (st, E) from congrArg Prod.snd ((mem_support_pure_iff _ _).1 hy)]
+  exact hg
+
+/-- A simulator step at a role it leaves uncounted and does not record keeps a good state. -/
+theorem sha2Good_sim_uncounted {ρ : Bytes vp.params.n} {j : Sha2Role vp} {st : Sha2SimState vp}
+    {E : (sha2ExtSpec vp).QueryCache} {l : List (Sha2SigQuery vp)}
+    (hg : Sha2Good vp ρ ((st, E), l)) (hj : ¬Sha2Role.Counted vp j)
+    (h : (sha2SimRole vp j).run st = extRole vp j >>= fun u => pure (u, st)) :
+    ∀ y ∈ support ((sha2TImpl vp true (.inr (.inr j))).run (st, E)), Sha2Good vp ρ (y.2, l) := by
+  intro y hy
+  rw [sha2TImpl_run_role_of_simRole (p := (st, E)) (fun u => u) (fun _ => st) h] at hy
+  obtain ⟨u, h'⟩ := mem_support_map_randomOracle_run_cases (fun u E' => (u, (st, E'))) hy
+  rcases h' with ⟨rfl, h'⟩ | ⟨rfl, h'⟩
+  · exact sha2Good_role_uncounted hg hj (Or.inl ⟨h', rfl⟩) l fun q hq => Or.inl hq
+  · exact sha2Good_role_uncounted hg hj (Or.inr ⟨h', rfl⟩) l fun q hq => Or.inl hq
+
+/-- The simulator's step at an `outer` string keeps a good state. -/
+theorem sha2Good_sim_outer {ρ : Bytes vp.params.n} {st : Sha2SimState vp}
+    {E : (sha2ExtSpec vp).QueryCache} {l : List (Sha2SigQuery vp)}
+    (hg : Sha2Good vp ρ ((st, E), l)) (k : Bytes vp.params.n) (e : Bytes (sha2Dl vp)) :
+    ∀ y ∈ support ((sha2TImpl vp true (.inr (.inr (.outer k e)))).run (st, E)),
+      Sha2Good vp ρ (y.2, l) := by
+  have hj : ∀ k' o msg, (Sha2Role.outer k e : Sha2Role vp) ≠ .inner k' o msg :=
+    fun _ _ _ h => by cases h
+  rcases hm : st.memo (.outer k e) with _ | v
+  · rcases hr : st.revI (k, e) with _ | ⟨o, msg⟩
+    · intro y hy
+      rw [sha2TImpl_run_role_of_simRole (p := (st, E)) (fun u => u)
+        (fun u => sha2MemoUpd st (.outer k e) u) (sha2SimRole_outer_run_of_none hm hr)] at hy
+      obtain ⟨u, h'⟩ := mem_support_map_randomOracle_run_cases (t₀ := .inl (.outer k e))
+        (fun (u : (sha2RoleSpec vp).Range (.outer k e)) E' =>
+          (u, (sha2MemoUpd st (.outer k e) u, E'))) hy
+      rcases h' with ⟨rfl, h'⟩ | ⟨rfl, h'⟩
+      · exact sha2Good_memo_add_of_src hg hm (Or.inl h') hj
+      · exact sha2Good_memo_add_of_src (sha2Good_role_outer hg hr h' u) hm
+          (Or.inl (QueryCache.cacheQuery_self _ _ _)) hj
+    · intro y hy
+      rw [sha2TImpl_run_role_of_query (p := (st, E)) (j := .outer k e)
+        (t₀ := .inr (.inr (.inr ⟨k, o, msg⟩))) (fun (u : Bytes vp.params.n) => u)
+        (fun u => sha2MemoUpd st (.outer k e) u) (sha2SimRole_outer_run_of_revI hm hr)] at hy
+      obtain ⟨u, h'⟩ := mem_support_map_randomOracle_run_cases
+        (t₀ := .inr (.inr (.inr ⟨k, o, msg⟩)))
+        (fun (u : Bytes vp.params.n) E' => (u, (sha2MemoUpd st (.outer k e) u, E'))) hy
+      have he := hg.inv.revI k e o msg hr
+      rcases h' with ⟨rfl, h'⟩ | ⟨rfl, h'⟩
+      · exact sha2Good_memo_add_of_src (sha2Good_pr hg (Or.inl ⟨h', rfl⟩) l fun q hq => Or.inl hq)
+          hm (Or.inr (Or.inr ⟨o, msg, he, h'⟩)) hj
+      · exact sha2Good_memo_add_of_src (sha2Good_pr hg (Or.inr ⟨h', rfl⟩) l fun q hq => Or.inl hq)
+          hm (Or.inr (Or.inr ⟨o, msg, (QueryCache.cacheQuery_of_ne _ _ (by simp)).trans he,
+            QueryCache.cacheQuery_self _ _ _⟩)) hj
+  · exact sha2Good_sim_pure hg (sha2SimRole_outer_run_of_memo hm)
+
+/-- The simulator's step at the MGF1 string of a block it routes keeps a good state. -/
+theorem sha2Good_sim_block {ρ : Bytes vp.params.n} {st : Sha2SimState vp}
+    {E : (sha2ExtSpec vp).QueryCache} {l : List (Sha2SigQuery vp)}
+    (hg : Sha2Good vp ρ ((st, E), l)) {x : Sha2HmsgIn vp} {d : Bytes (sha2Dl vp)} {c : ℕ}
+    (hm : st.memo (sha2BlkRole vp x d c) = none) (hx : st.revH (x.1, x.2.1, d) = some x)
+    (hc : c < sha2MgfBlocks vp)
+    (h : (sha2SimRole vp (sha2BlkRole vp x d c)).run st =
+      extBl vp (x, c) >>= fun a => extTl vp (x, c) >>= fun b =>
+        pure (sha2BlkVal vp a b, sha2MemoUpd st (sha2BlkRole vp x d c) (sha2BlkVal vp a b))) :
+    ∀ y ∈ support ((sha2TImpl vp true (.inr (.inr (sha2BlkRole vp x d c)))).run (st, E)),
+      Sha2Good vp ρ (y.2, l) := by
+  intro y hy
+  rw [sha2TImpl_run_sim_block x c d st E h] at hy
+  obtain ⟨a, ha, hy⟩ := (mem_support_bind_iff _ _ _).1 hy
+  obtain ⟨b, hb, hy⟩ := (mem_support_bind_iff _ _ _).1 hy
+  rw [show y.2 = _ from congrArg Prod.snd ((mem_support_pure_iff _ _).1 hy)]
+  rcases mem_support_randomOracle_run_cases ha with ⟨h₁, h₁'⟩ | ⟨h₁, h₁'⟩ <;>
+  rcases mem_support_randomOracle_run_cases hb with ⟨h₂, h₂'⟩ | ⟨h₂, h₂'⟩
+  · exact sha2Good_sim_route hg hm hx hc (Or.inl ⟨h₁, h₁'⟩) (Or.inl ⟨h₂, h₂'⟩)
+  · exact sha2Good_sim_route hg hm hx hc (Or.inl ⟨h₁, h₁'⟩) (Or.inr ⟨h₂, h₂'⟩)
+  · exact sha2Good_sim_route hg hm hx hc (Or.inr ⟨h₁, h₁'⟩) (Or.inl ⟨h₂, h₂'⟩)
+  · exact sha2Good_sim_route hg hm hx hc (Or.inr ⟨h₁, h₁'⟩) (Or.inr ⟨h₂, h₂'⟩)
+
+/-- **The deferred world charges leaving its good states to the potential** at the allowed
+queries. -/
+theorem sha2DTImpl_isChargedStep (ρ : Bytes vp.params.n) :
+    IsChargedStep (sha2DTImpl vp) (Sha2Allowed vp ρ) (fun p => ¬Sha2Good vp ρ p)
+      (fun p => sha2Pot p.1.2) where
+  mono _ _ _ _ hz := sha2Pot_mono (sha2Pot_le_of_mem_support_sha2DTImpl hz)
+  step t ht s hs := by
+    obtain ⟨⟨st, E⟩, l⟩ := s
+    have hg : Sha2Good vp ρ ((st, E), l) := not_not.1 hs
+    rcases t with n | q | j
+    · -- A uniform draw changes nothing.
+      refine sha2Charge_of_tImpl _ _ fun y hy => ?_
+      rw [show y.2 = (st, E) from sha2TImpl_unif_state (vp := vp) hy]
+      simpa [sha2StepLog] using hg
+    · cases q with
+      | thash s' k xs =>
+          refine sha2Charge_of_tImpl _ _ fun y hy => ?_
+          rw [sha2TImpl_false_sig_thash] at hy
+          obtain ⟨u, h⟩ := mem_support_map_randomOracle_run_cases
+            (fun u E' => (u, (st, E'))) hy
+          rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩
+          · exact sha2Good_role_uncounted hg (j₀ := .thash s' k xs) (by simp [Sha2Role.Counted])
+              (Or.inl ⟨h, rfl⟩) _ fun q hq => by
+                rcases List.mem_append.1 hq with hq | hq
+                · exact Or.inl hq
+                · obtain rfl := List.mem_singleton.1 hq
+                  exact Or.inr trivial
+          · exact sha2Good_role_uncounted hg (j₀ := .thash s' k xs) (by simp [Sha2Role.Counted])
+              (Or.inr ⟨h, rfl⟩) _ fun q hq => by
+                rcases List.mem_append.1 hq with hq | hq
+                · exact Or.inl hq
+                · obtain rfl := List.mem_singleton.1 hq
+                  exact Or.inr trivial
+      | dig x =>
+          refine sha2Charge_of_tImpl _ _ fun y hy => ?_
+          rw [sha2TImpl_false_sig_dig] at hy
+          rw [show y.2 = (st, E) from congrArg Prod.snd ((mem_support_pure_iff _ _).1 hy)]
+          refine ⟨hg.bad, hg.inv, hg.haz, fun q hq => ?_⟩
+          rcases List.mem_append.1 hq with hq | hq
+          · exact hg.log q hq
+          · obtain rfl := List.mem_singleton.1 hq
+            exact ht
+      | inner y =>
+          refine sha2Charge_of_tImpl _ _ fun y' hy => ?_
+          rw [sha2TImpl_false_sig_inner] at hy
+          rw [show y'.2 = (st, E) from congrArg Prod.snd ((mem_support_pure_iff _ _).1 hy)]
+          refine ⟨hg.bad, hg.inv, hg.haz, fun q hq => ?_⟩
+          rcases List.mem_append.1 hq with hq | hq
+          · exact hg.log q hq
+          · obtain rfl := List.mem_singleton.1 hq
+            trivial
+      | blk x c hc =>
+          refine sha2Charge_of_tImpl _ _ fun y hy => ?_
+          rw [sha2TImpl_false_sig_blk] at hy
+          obtain ⟨u, h⟩ := mem_support_map_randomOracle_run_cases
+            (fun u E' => (u, (st, E'))) hy
+          rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩
+          · exact sha2Good_bl hg hc ht (Or.inl ⟨h, rfl⟩)
+          · exact sha2Good_bl hg hc ht (Or.inr ⟨h, rfl⟩)
+      | outer y =>
+          refine sha2Charge_of_tImpl _ _ fun y' hy => ?_
+          rw [sha2TImpl_false_sig_outer] at hy
+          obtain ⟨u, h⟩ := mem_support_map_randomOracle_run_cases
+            (fun u E' => (u, (st, E'))) hy
+          have hl : ∀ E', ∀ q ∈ l ++ sha2StepLog vp (.inr (.inl (.outer y))),
+              q ∈ l ∨ Sha2LogOk vp ρ E' q := fun E' q hq => by
+            rcases List.mem_append.1 hq with hq | hq
+            · exact Or.inl hq
+            · obtain rfl := List.mem_singleton.1 hq
+              exact Or.inr trivial
+          rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩
+          · exact sha2Good_pr hg (Or.inl ⟨h, rfl⟩) _ (hl E)
+          · exact sha2Good_pr hg (Or.inr ⟨h, rfl⟩) _ (hl _)
+    · have hsim := fun j hj => sha2Charge_of_sim (ρ := ρ) j st E l hj
+      cases j with
+      | thash s' k xs =>
+          refine hsim _ (sha2Good_sim_uncounted hg (by simp [Sha2Role.Counted]) ?_)
+          change (fun u => (u, st)) <$> extRole vp (.thash s' k xs) = _
+          rw [map_eq_bind_pure_comp]
+          rfl
+      | other x =>
+          refine hsim _ (sha2Good_sim_uncounted hg (by simp [Sha2Role.Counted]) ?_)
+          change (fun u => (u, st)) <$> extRole vp (.other x) = _
+          rw [map_eq_bind_pure_comp]
+          rfl
+      | inner k o msg => exact sha2Charge_sim_inner hg k o msg
+      | outer k e => exact hsim _ (sha2Good_sim_outer hg k e)
+      | hmsg r s' rest =>
+          rcases hm : st.memo (.hmsg r s' rest) with _ | v
+          · rcases hr : Sha2SimState.blockRoute vp st r s' rest with _ | ⟨x, c⟩
+            · exact sha2Charge_sim_hmsg_none hg hm hr
+            · have hr' := hr
+              obtain ⟨⟨d, c'⟩, hp, hx⟩ := Option.bind_eq_some_iff.1 hr'
+              obtain ⟨x', hx', hxe⟩ := Option.map_eq_some_iff.1 hx
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxe
+              obtain ⟨hc, rfl⟩ := sha2BlockParse_eq_some hp
+              obtain ⟨rfl, rfl, -⟩ := hg.inv.revH _ _ _ _ hx'
+              exact hsim (sha2BlkRole vp x' d c') (sha2Good_sim_block hg hm hx' hc
+                (sha2SimRole_hmsg_run_of_route hm hr))
+          · exact hsim _ (sha2Good_sim_pure hg (sha2SimRole_hmsg_run_of_memo hm))
+
 end SLHDSA.Security
