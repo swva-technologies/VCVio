@@ -573,6 +573,77 @@ theorem sha2Good_sim_inner_fresh (hg : Sha2Good vp ρ ((st, E), l)) {k o : Bytes
     · rw [hout] at h
       cases h
 
+/-- A new answer at an `hmsg` string makes a hazard only by meeting another digest under its seed,
+by landing on an MGF1 string holding an answer, by being the MGF1 string of its own digest, by
+beginning with the root, or by being the MGF1 string of a drawn digest. -/
+theorem sha2Hazard_cacheQuery_hmsg {r s : Bytes vp.params.n} {rest : List Byte}
+    (h₀ : E (.inl (.hmsg r s rest)) = none) (u : (sha2RoleSpec vp).Range (.hmsg r s rest))
+    (h : Sha2Hazard vp ρ (E.cacheQuery (.inl (.hmsg r s rest)) u)) :
+    Sha2Hazard vp ρ E ∨
+      (vp.params.n ≤ rest.length ∧
+        ((∃ rest', vp.params.n ≤ rest'.length ∧ E (.inl (.hmsg r s rest')) = some u) ∨
+          (∃ c < sha2MgfBlocks vp, (E (.inl (.hmsg r s (u.toList ++ mgfCounter c)))).isSome) ∨
+          (∃ c < sha2MgfBlocks vp, rest = u.toList ++ mgfCounter c) ∨
+          u.toList.take vp.params.n = ρ.toList)) ∨
+      (∃ (x : Sha2HmsgIn vp) (d : Bytes (sha2Dl vp)) (c : ℕ), c < sha2MgfBlocks vp ∧
+        E (.inl (sha2DigRole vp x)) = some d ∧ sha2BlkRole vp x d c = .hmsg r s rest) := by
+  set E' := E.cacheQuery (.inl (.hmsg r s rest)) u
+  have hE : ∀ {j : Sha2Role vp} {v : (sha2RoleSpec vp).Range j}, E' (.inl j) = some v →
+      E (.inl j) = some v ∨
+        (⟨j, v⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨.hmsg r s rest, u⟩ :=
+    fun {j v} h => (cacheQuery_eq_some_iff_of_none h₀ u (.inl j) v).1 h |>.imp id fun h => by
+      simp only [Sigma.mk.injEq, Sum.inl.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      exact (Sigma.ext rfl h)
+  have hEs : ∀ {j : Sha2Role vp}, (E' (.inl j)).isSome → (E (.inl j)).isSome ∨ j = .hmsg r s rest :=
+    fun {j} h => by
+      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 h
+      rcases hE hv with h | h
+      · exact Or.inl (by simp [h])
+      · exact Or.inr (congrArg Sigma.fst h)
+  have hi : ∀ k o msg, E' (.inl (.inner k o msg)) = E (.inl (.inner k o msg)) :=
+    fun _ _ _ => QueryCache.cacheQuery_of_ne _ _ (by simp)
+  have ho : ∀ k e, E' (.inl (.outer k e)) = E (.inl (.outer k e)) :=
+    fun _ _ => QueryCache.cacheQuery_of_ne _ _ (by simp)
+  rcases h with ⟨r', s', rest₁, rest₂, d, hne, hl₁, hl₂, h₁, h₂⟩ | ⟨x, d, c, hc, hd, hb⟩ |
+    h | ⟨k, o, msg, e, he, hout⟩ | ⟨r', s', rest', d, hl, hd, hρ⟩
+  · rcases hE h₁ with h₁ | h₁ <;> rcases hE h₂ with h₂ | h₂
+    · exact Or.inl (Or.inl ⟨r', s', rest₁, rest₂, d, hne, hl₁, hl₂, h₁, h₂⟩)
+    · cases h₂
+      exact Or.inr (Or.inl ⟨hl₂, Or.inl ⟨rest₁, hl₁, h₁⟩⟩)
+    · cases h₁
+      exact Or.inr (Or.inl ⟨hl₁, Or.inl ⟨rest₂, hl₂, h₂⟩⟩)
+    · cases h₁
+      cases h₂
+      exact absurd rfl hne
+  · rcases hE hd with hd | hd
+    · rcases hEs hb with hb | hb
+      · exact Or.inl (Or.inr (Or.inl ⟨x, d, c, hc, hd, hb⟩))
+      · exact Or.inr (Or.inr ⟨x, d, c, hc, hd, hb⟩)
+    · have hj := congrArg Sigma.fst hd
+      have hv := eq_of_heq (Sigma.mk.inj_iff.1 hd).2
+      have hn := le_length_of_sha2DigRole hj
+      simp only [sha2DigRole, Sha2Role.hmsg.injEq] at hj
+      obtain ⟨rfl, rfl, -⟩ := hj
+      subst hv
+      rcases hEs hb with hb | hb
+      · exact Or.inr (Or.inl ⟨hn, Or.inr (Or.inl ⟨c, hc, hb⟩)⟩)
+      · simp only [sha2BlkRole, Sha2Role.hmsg.injEq] at hb
+        exact Or.inr (Or.inl ⟨hn, Or.inr (Or.inr (Or.inl ⟨c, hc, hb.2.2.symm⟩))⟩)
+  · simp only [Sha2InnerColl, hi] at h
+    exact Or.inl (Or.inr (Or.inr (Or.inl h)))
+  · rw [hi] at he
+    rw [ho] at hout
+    exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inl ⟨k, o, msg, e, he, hout⟩))))
+  · rcases hE hd with hd | hd
+    · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr ⟨r', s', rest', d, hl, hd, hρ⟩))))
+    · have hj := congrArg Sigma.fst hd
+      have hv := eq_of_heq (Sigma.mk.inj_iff.1 hd).2
+      simp only [Sha2Role.hmsg.injEq] at hj
+      obtain ⟨rfl, rfl, rfl⟩ := hj
+      subst hv
+      exact Or.inr (Or.inl ⟨hl, Or.inr (Or.inr (Or.inr hρ))⟩)
+
 end Small
 
 end SLHDSA.Security
