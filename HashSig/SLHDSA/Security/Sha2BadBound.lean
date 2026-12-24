@@ -102,4 +102,162 @@ theorem prEvent_sha2TImpl_bad_le (hS : Sha2Shape vp) {ρ : Bytes vp.params.n} {K
   exact prEvent_bind_and_le_of_charged (sha2DTImpl_isChargedStep ρ) g
     (fun y => sha2Bad y.2) (fun y => sha2Pot y.2.2) K hK hgmono hgg hoa _ (not_not.2 hg)
 
+/-! ## Key generation -/
+
+/-- The result of a simulated run is a possible result of the program. -/
+theorem fst_mem_support_of_mem_support_run_simulateQ {ι σ α : Type} {spec : OracleSpec ι}
+    {impl : QueryImpl spec (StateT σ ProbComp)} {oa : OracleComp spec α} {s : σ} {z : α × σ}
+    (hz : z ∈ support ((simulateQ impl oa).run s)) : z.1 ∈ support oa := by
+  induction oa using OracleComp.inductionOn generalizing s z with
+  | pure a =>
+    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    exact (mem_support_pure_iff _ _).2 rfl
+  | query_bind t k ih =>
+    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind] at hz
+    obtain ⟨w, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
+    exact (mem_support_bind_iff _ _ _).2 ⟨w.1, by simp, ih w.1 hz⟩
+
+variable (vp) in
+/-- A query of key generation: a uniform draw or a signer's tweakable hash. -/
+@[expose] def Sha2KeygenQuery : (sha2SubSpec vp).Domain → Prop
+  | .inl _ => True
+  | .inr (.inl (.thash ..)) => True
+  | _ => False
+
+variable (vp) in
+/-- **A state before any digest**: the simulator's initial state, and no answer in the cache but
+uncounted role answers. -/
+structure Sha2Fresh (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) : Prop where
+  /-- The simulator's initial state. -/
+  init : p.1 = Sha2SimState.init vp
+  /-- No answer at a counted role. -/
+  cnt : ∀ j, Sha2Role.Counted vp j → p.2 (.inl j) = none
+  /-- No part of an MGF1 block. -/
+  bl : ∀ i, p.2 (.inr (.inl i)) = none
+  /-- No rest of an MGF1 block. -/
+  tl : ∀ i, p.2 (.inr (.inr (.inl i))) = none
+  /-- No `PRF_msg` value. -/
+  pr : ∀ y, p.2 (.inr (.inr (.inr y))) = none
+
+/-- The initial state is before any digest. -/
+theorem sha2Fresh_init : Sha2Fresh vp (Sha2SimState.init vp, ∅) :=
+  ⟨rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+
+/-- **A state before any digest is good** at every root, with an empty log. -/
+theorem Sha2Fresh.good {st : Sha2SimState vp} {E : (sha2ExtSpec vp).QueryCache}
+    (h : Sha2Fresh vp (st, E)) (ρ : Bytes vp.params.n) : Sha2Good vp ρ ((st, E), []) := by
+  obtain ⟨hst, hcnt, hbl, htl, hpr⟩ := h
+  change st = Sha2SimState.init vp at hst
+  subst hst
+  have hmemo : ∀ j, (Sha2SimState.init vp).memo j = none := fun _ => rfl
+  have hsrc : ∀ j v, Sha2Src (Sha2SimState.init vp, E) j v → E (.inl j) = some v := by
+    rintro j v (h | h | h | h)
+    · exact h
+    · rw [hmemo] at h
+      cases h
+    · revert h
+      cases j with
+      | hmsg r s rest =>
+          intro h
+          obtain ⟨x, c, d, a, b, -, -, -, -, -, h, -⟩ := h
+          change E (.inr (.inl (x, c))) = _ at h
+          rw [hbl] at h
+          cases h
+      | _ => exact fun h => h.elim
+    · revert h
+      cases j with
+      | outer k e =>
+          intro h
+          obtain ⟨o, msg, -, h⟩ := h
+          rw [hpr] at h
+          cases h
+      | _ => exact fun h => h.elim
+  have hh : ∀ r s rest, E (.inl (.hmsg r s rest)) = none := fun _ _ _ => hcnt _ trivial
+  have hi : ∀ k o msg, E (.inl (.inner k o msg)) = none := fun _ _ _ => hcnt _ trivial
+  have ho : ∀ k e, E (.inl (.outer k e)) = none := fun _ _ => hcnt _ trivial
+  have hinv : Sha2DefInv (Sha2SimState.init vp, E) := by
+    refine ⟨fun _ _ _ _ h => ?_, fun _ _ _ _ h => ?_, fun i h => ?_,
+      fun i h => ?_, fun j v h => ?_, fun _ _ _ => rfl, fun r s rest v h => ?_,
+      fun k o msg e h => ?_⟩
+    · cases h
+    · cases h
+    · change (E (.inr (.inr (.inl i)))).isSome at h
+      rw [htl] at h
+      cases h
+    · change (E (.inr (.inr (.inl i)))).isSome at h
+      rw [htl] at h
+      cases h
+    · rw [hmemo] at h
+      cases h
+    · change E _ = _ at h
+      rw [hh] at h
+      cases h
+    · change E _ = _ at h
+      rw [hi] at h
+      cases h
+  refine ⟨?_, hinv, ?_, fun q hq => by cases hq⟩
+  · rintro ⟨j, v, v', hv, hv', hne⟩
+    have h₁ := hsrc j v hv
+    rw [hsrc j v' hv'] at h₁
+    exact hne (Option.some.inj h₁).symm
+  · rintro (⟨_, _, _, _, _, _, _, _, h, _⟩ | ⟨_, _, _, _, h, _⟩ |
+      ⟨_, _, _, _, _, _, _, h, _⟩ | ⟨_, _, _, _, h, _⟩ | ⟨_, _, _, _, _, h, _⟩)
+    · rw [hh] at h
+      cases h
+    · change E (.inl (.hmsg _ _ _)) = _ at h
+      rw [hh] at h
+      cases h
+    · rw [hi] at h
+      cases h
+    · rw [hi] at h
+      cases h
+    · rw [hh] at h
+      cases h
+
+/-- A step of key generation keeps a state before any digest. -/
+theorem sha2Fresh_step (t : (sha2SubSpec vp).Domain) (ht : Sha2KeygenQuery vp t)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) (hp : Sha2Fresh vp p)
+    (z : (sha2SubSpec vp).Range t × (Sha2SimState vp × (sha2ExtSpec vp).QueryCache))
+    (hz : z ∈ support ((sha2TImpl vp true t).run p)) : Sha2Fresh vp z.2 := by
+  rcases t with n | q | j
+  · rw [sha2TImpl_unif_state hz]
+    exact hp
+  · cases q with
+    | thash s' k xs =>
+        rw [sha2TImpl_run_sig_thash] at hz
+        obtain ⟨u, h⟩ := mem_support_map_randomOracle_run_cases
+          (fun u E' => (id u, (p.1, E'))) hz
+        rcases h with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+          refine ⟨hp.init, fun j hj => ?_, fun i => ?_, fun i => ?_, fun y' => ?_⟩
+        all_goals first
+          | exact hp.cnt j hj
+          | exact hp.bl i
+          | exact hp.tl i
+          | exact hp.pr y'
+          | rw [QueryCache.cacheQuery_of_ne _ _ (by
+              intro h
+              cases h
+              simp [Sha2Role.Counted] at hj)]
+            exact hp.cnt j hj
+    | _ => exact ht.elim
+  · exact ht.elim
+
+/-- **The bad event of the simulated world after key generation.** A run of key generation `A`,
+whose queries are uniform draws and the signer's tweakable hashes, followed by a program `B b`
+whose queries are those of the root `ρ b` of its result, ends from the initial state in a state
+whose sources disagree, with potential at most `K`, with probability at most `K`. -/
+theorem prEvent_sha2TImpl_bind_bad_le (hS : Sha2Shape vp) {K : ℝ≥0∞} (hK : K ≠ ⊤) {β α : Type}
+    {A : OracleComp (sha2SubSpec vp) β} {B : β → OracleComp (sha2SubSpec vp) α}
+    (ρ : β → Bytes vp.params.n) (hA : AllQueriesSatisfy A (Sha2KeygenQuery vp))
+    (hB : ∀ b ∈ support A, AllQueriesSatisfy (B b) (Sha2Allowed vp (ρ b))) :
+    Pr{let z ← (simulateQ (sha2TImpl vp true) (A >>= B)).run (Sha2SimState.init vp, ∅)}[
+      sha2Bad z.2 ∧ sha2Pot z.2.2 ≤ K] ≤ K := by
+  rw [simulateQ_bind, StateT.run_bind]
+  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun y hy => ?_
+  have hf : Sha2Fresh vp y.2 :=
+    hA.holds_of_mem_support_run_simulateQ (Sha2Fresh vp) sha2Fresh_step sha2Fresh_init hy
+  exact (prEvent_sha2TImpl_bad_le hS hK (hB y.1 (fst_mem_support_of_mem_support_run_simulateQ hy))
+    (Sha2Fresh.good hf (ρ y.1))).trans tsub_le_self
+
 end SLHDSA.Security
