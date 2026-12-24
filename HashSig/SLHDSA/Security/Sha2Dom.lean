@@ -407,6 +407,39 @@ theorem randomOracle_run_bind_of_none {ι : Type} [DecidableEq ι] {spec : Oracl
 
 /-! ## The steps that query one role oracle -/
 
+/-- The signer's tweakable-hash step of the simulated world. -/
+theorem sha2TImpl_run_sig_thash (s k xs) (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp true (.inr (.inl (.thash s k xs)))).run p = (fun y => (id y.1, (p.1, y.2))) <$>
+      ((sha2ExtSpec vp).randomOracle (.inl (.thash s k xs))).run p.2 := by
+  rw [sha2TImpl_run_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (extRole vp (.thash s k xs))).run p.2 = _
+  rw [simulateQ_romImpl_extRole]
+  rfl
+
+/-- The signer's digest step of the simulated world: the digest string queried. -/
+theorem sha2TImpl_run_sig_dig (x : Sha2HmsgIn vp)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp true (.inr (.inl (.dig x)))).run p = (fun y => ((), (p.1, y.2))) <$>
+      ((sha2ExtSpec vp).randomOracle (.inl (sha2DigRole vp x))).run p.2 := by
+  rw [sha2TImpl_run_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (sha2DigRole vp x) >>=
+    fun _ => pure ()) >>= fun _ => pure ())).run p.2 = _
+  rw [run_simulateQ_bind_pure_unit, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole]
+  simp only [Functor.map_map]
+  exact Functor.map_map _ _ _
+
+/-- The signer's inner HMAC step of the simulated world: the inner string queried. -/
+theorem sha2TImpl_run_sig_inner (y : Sha2PrfIn vp)
+    (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp true (.inr (.inl (.inner y)))).run p = (fun y => ((), (p.1, y.2))) <$>
+      ((sha2ExtSpec vp).randomOracle (.inl (.inner y.skPrf y.optRand y.msg))).run p.2 := by
+  rw [sha2TImpl_run_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (.inner y.skPrf y.optRand y.msg)
+    >>= fun _ => pure ()) >>= fun _ => pure ())).run p.2 = _
+  rw [run_simulateQ_bind_pure_unit, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole]
+  simp only [Functor.map_map]
+  exact Functor.map_map _ _ _
+
 theorem sha2Step_sig_thash (s k xs) (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache)
     (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
     ∃ φ : (sha2SubSpec vp).Range (.inr (.inl (.thash s k xs))) ×
@@ -416,15 +449,12 @@ theorem sha2Step_sig_thash (s k xs) (p : Sha2SimState vp × (sha2ExtSpec vp).Que
           φ <$> (sha2TImpl vp true (.inr (.inl (.thash s k xs)))).run p ∧
         ∀ z ∈ support ((sha2TImpl vp true (.inr (.inl (.thash s k xs)))).run p),
           ¬sha2Bad z.2 → φ z = (z.1, sha2View z.2) := by
-  refine sha2Step_role hinv hb (.thash s k xs) id (fun _ => p.1) (fun _ => rfl) ?_ ?_
-  · rw [sha2TImpl_run_sig]
-    change _ <$> (simulateQ (sha2ExtSpec vp).romImpl (extRole vp (.thash s k xs))).run p.2 = _
-    rw [simulateQ_romImpl_extRole]
-    rfl
-  · change (simulateQ (sha2RoleSpec vp).romImpl (query (spec := unifSpec + sha2RoleSpec vp)
-      (.inr (.thash s k xs)) : OracleComp _ _)).run _ = _
-    rw [simulateQ_romImpl_roleQuery]
-    exact (id_map _).symm
+  refine sha2Step_role hinv hb (.thash s k xs) id (fun _ => p.1) (fun _ => rfl)
+    (sha2TImpl_run_sig_thash s k xs p) ?_
+  change (simulateQ (sha2RoleSpec vp).romImpl (query (spec := unifSpec + sha2RoleSpec vp)
+    (.inr (.thash s k xs)) : OracleComp _ _)).run _ = _
+  rw [simulateQ_romImpl_roleQuery]
+  exact (id_map _).symm
 
 theorem sha2Step_sig_dig (x : Sha2HmsgIn vp) (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache)
     (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
@@ -435,18 +465,13 @@ theorem sha2Step_sig_dig (x : Sha2HmsgIn vp) (p : Sha2SimState vp × (sha2ExtSpe
           φ <$> (sha2TImpl vp true (.inr (.inl (.dig x)))).run p ∧
         ∀ z ∈ support ((sha2TImpl vp true (.inr (.inl (.dig x)))).run p),
           ¬sha2Bad z.2 → φ z = (z.1, sha2View z.2) := by
-  refine sha2Step_role hinv hb (sha2DigRole vp x) (fun _ => ()) (fun _ => p.1) (fun _ => rfl) ?_ ?_
-  · rw [sha2TImpl_run_sig]
-    change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (sha2DigRole vp x) >>=
-      fun _ => pure ()) >>= fun _ => pure ())).run p.2 = _
-    rw [run_simulateQ_bind_pure_unit, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole]
-    simp only [Functor.map_map]
-    exact Functor.map_map _ _ _
-  · change (simulateQ (sha2RoleSpec vp).romImpl (hmsgQuery vp x.1 x.2.1 (x.2.2.1.toList ++ x.2.2.2)
-      >>= fun _ => pure ())).run _ = _
-    rw [run_simulateQ_bind_pure_unit, hmsgQuery_eq_roQuery]
-    erw [simulateQ_romImpl_roQuery]
-    rfl
+  refine sha2Step_role hinv hb (sha2DigRole vp x) (fun _ => ()) (fun _ => p.1) (fun _ => rfl)
+    (sha2TImpl_run_sig_dig x p) ?_
+  change (simulateQ (sha2RoleSpec vp).romImpl (hmsgQuery vp x.1 x.2.1 (x.2.2.1.toList ++ x.2.2.2)
+    >>= fun _ => pure ())).run _ = _
+  rw [run_simulateQ_bind_pure_unit, hmsgQuery_eq_roQuery]
+  erw [simulateQ_romImpl_roQuery]
+  rfl
 
 theorem sha2Step_sig_inner (y : Sha2PrfIn vp) (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache)
     (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
@@ -458,18 +483,12 @@ theorem sha2Step_sig_inner (y : Sha2PrfIn vp) (p : Sha2SimState vp × (sha2ExtSp
         ∀ z ∈ support ((sha2TImpl vp true (.inr (.inl (.inner y)))).run p),
           ¬sha2Bad z.2 → φ z = (z.1, sha2View z.2) := by
   refine sha2Step_role hinv hb (.inner y.skPrf y.optRand y.msg) (fun _ => ()) (fun _ => p.1)
-    (fun _ => rfl) ?_ ?_
-  · rw [sha2TImpl_run_sig]
-    change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (.inner y.skPrf y.optRand y.msg)
-      >>= fun _ => pure ()) >>= fun _ => pure ())).run p.2 = _
-    rw [run_simulateQ_bind_pure_unit, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole]
-    simp only [Functor.map_map]
-    exact Functor.map_map _ _ _
-  · change (simulateQ (sha2RoleSpec vp).romImpl (innerQuery vp y.skPrf y.optRand y.msg
-      >>= fun _ => pure ())).run _ = _
-    rw [run_simulateQ_bind_pure_unit]
-    erw [innerQuery_eq_roQuery, simulateQ_romImpl_roQuery]
-    rfl
+    (fun _ => rfl) (sha2TImpl_run_sig_inner y p) ?_
+  change (simulateQ (sha2RoleSpec vp).romImpl (innerQuery vp y.skPrf y.optRand y.msg
+    >>= fun _ => pure ())).run _ = _
+  rw [run_simulateQ_bind_pure_unit]
+  erw [innerQuery_eq_roQuery, simulateQ_romImpl_roQuery]
+  rfl
 
 /-- A simulator step that queries one role oracle and updates no answer. -/
 theorem sha2TImpl_run_role_of_simRole {j : Sha2Role vp} {j₀ : Sha2Role vp}
@@ -853,24 +872,29 @@ theorem sha2StepDom_pr_of_inner (k o : Bytes vp.params.n) (msg : List Byte) {st 
         rw [hid]
         exact EvalDistEq.rfl
 
+/-- The signer's `PRF_msg` step of the simulated world: the inner string, then `PRF_msg`. -/
+theorem sha2TImpl_run_sig_outer (k o : Bytes vp.params.n) (msg : List Byte)
+    (st : Sha2SimState vp) (E : (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp true (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (st, E) =
+    ((sha2ExtSpec vp).randomOracle (.inl (.inner k o msg))).run E >>= fun a =>
+      (fun z => (z.1, (st, z.2))) <$>
+        ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inr ⟨k, o, msg⟩)))).run a.2 := by
+  rw [sha2TImpl_run_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (.inner k o msg)
+    >>= fun _ => pure ()) >>= fun _ => extPr vp ⟨k, o, msg⟩)).run E = _
+  rw [simulateQ_bind, StateT.run_bind, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole,
+    bind_map_left]
+  refine (map_bind _ _ _).trans (bind_congr fun a => ?_)
+  erw [simulateQ_romImpl_roQuery]
+  rfl
+
 theorem sha2StepDom_sig_outer (k o : Bytes vp.params.n) (msg : List Byte)
     (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache)
     (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
     Sha2StepDom ((sha2TImpl vp true (.inr (.inl (.outer ⟨k, o, msg⟩)))).run p)
       ((sha2W1SubImpl vp (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (sha2View p)) := by
   obtain ⟨st, E⟩ := p
-  have hT : (sha2TImpl vp true (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (st, E) =
-      ((sha2ExtSpec vp).randomOracle (.inl (.inner k o msg))).run E >>= fun a =>
-        (fun z => (z.1, (st, z.2))) <$>
-          ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inr ⟨k, o, msg⟩)))).run a.2 := by
-    rw [sha2TImpl_run_sig]
-    change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (.inner k o msg)
-      >>= fun _ => pure ()) >>= fun _ => extPr vp ⟨k, o, msg⟩)).run E = _
-    rw [simulateQ_bind, StateT.run_bind, run_simulateQ_bind_pure_unit, simulateQ_romImpl_extRole,
-      bind_map_left]
-    refine (map_bind _ _ _).trans (bind_congr fun a => ?_)
-    erw [simulateQ_romImpl_roQuery]
-    rfl
+  have hT := sha2TImpl_run_sig_outer k o msg st E
   have hW : (sha2W1SubImpl vp (.inr (.inl (.outer ⟨k, o, msg⟩)))).run (sha2View (st, E)) =
       ((sha2RoleSpec vp).randomOracle (.inner k o msg)).run (sha2View (st, E)) >>=
         fun a => ((sha2RoleSpec vp).randomOracle (.outer k a.1)).run a.2 := by
@@ -1052,28 +1076,33 @@ theorem sha2StepDom_blk_of_dig (x : Sha2HmsgIn vp) {c : ℕ} (hc : c < sha2MgfBl
       have h := sha2Src_blk_add (st := st) hc (e u).1 (e u).2 hA htl hd j w
       rwa [show sha2BlkVal vp (e u).1 (e u).2 = u from e.symm_apply_apply u] at h
 
+/-- The signer's block step of the simulated world: the digest string, the rest, the part. -/
+theorem sha2TImpl_run_sig_blk (x : Sha2HmsgIn vp) (c : ℕ) (hc : c < sha2MgfBlocks vp)
+    (st : Sha2SimState vp) (E : (sha2ExtSpec vp).QueryCache) :
+    (sha2TImpl vp true (.inr (.inl (.blk x c hc)))).run (st, E) =
+    ((sha2ExtSpec vp).randomOracle (.inl (sha2DigRole vp x))).run E >>= fun a =>
+      ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inl (x, c))))).run a.2 >>= fun b =>
+        (fun z => (z.1, (st, z.2))) <$>
+          ((sha2ExtSpec vp).randomOracle (.inr (.inl (x, c)))).run b.2 := by
+  rw [sha2TImpl_run_sig]
+  change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (sha2DigRole vp x) >>=
+    fun _ => extTl vp (x, c) >>= fun _ => pure ()) >>= fun _ => extBl vp (x, c))).run E = _
+  rw [bind_assoc, simulateQ_bind, StateT.run_bind, simulateQ_romImpl_extRole]
+  refine (map_bind _ _ _).trans (bind_congr fun a => ?_)
+  rw [bind_assoc, simulateQ_bind, StateT.run_bind]
+  erw [simulateQ_romImpl_roQuery]
+  refine (map_bind _ _ _).trans (bind_congr fun b => ?_)
+  rw [pure_bind]
+  erw [simulateQ_romImpl_roQuery]
+  rfl
+
 /-- **The signer's block step** is dominated. -/
 theorem sha2StepDom_sig_blk (x : Sha2HmsgIn vp) (c : ℕ) (hc : c < sha2MgfBlocks vp)
     (p : Sha2SimState vp × (sha2ExtSpec vp).QueryCache) (hinv : Sha2Inv p) (hb : ¬sha2Bad p) :
     Sha2StepDom ((sha2TImpl vp true (.inr (.inl (.blk x c hc)))).run p)
       ((sha2W1SubImpl vp (.inr (.inl (.blk x c hc)))).run (sha2View p)) := by
   obtain ⟨st, E⟩ := p
-  have hT : (sha2TImpl vp true (.inr (.inl (.blk x c hc)))).run (st, E) =
-      ((sha2ExtSpec vp).randomOracle (.inl (sha2DigRole vp x))).run E >>= fun a =>
-        ((sha2ExtSpec vp).randomOracle (.inr (.inr (.inl (x, c))))).run a.2 >>= fun b =>
-          (fun z => (z.1, (st, z.2))) <$>
-            ((sha2ExtSpec vp).randomOracle (.inr (.inl (x, c)))).run b.2 := by
-    rw [sha2TImpl_run_sig]
-    change _ <$> (simulateQ (sha2ExtSpec vp).romImpl ((extRole vp (sha2DigRole vp x) >>=
-      fun _ => extTl vp (x, c) >>= fun _ => pure ()) >>= fun _ => extBl vp (x, c))).run E = _
-    rw [bind_assoc, simulateQ_bind, StateT.run_bind, simulateQ_romImpl_extRole]
-    refine (map_bind _ _ _).trans (bind_congr fun a => ?_)
-    rw [bind_assoc, simulateQ_bind, StateT.run_bind]
-    erw [simulateQ_romImpl_roQuery]
-    refine (map_bind _ _ _).trans (bind_congr fun b => ?_)
-    rw [pure_bind]
-    erw [simulateQ_romImpl_roQuery]
-    rfl
+  have hT := sha2TImpl_run_sig_blk x c hc st E
   have hW : (sha2W1SubImpl vp (.inr (.inl (.blk x c hc)))).run (sha2View (st, E)) =
       ((sha2RoleSpec vp).randomOracle (sha2DigRole vp x)).run (sha2View (st, E)) >>= fun a =>
         ((sha2RoleSpec vp).randomOracle (sha2BlkRole vp x a.1 c)).run a.2 >>= fun b =>
