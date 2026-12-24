@@ -120,6 +120,27 @@ theorem sha2Good_role_uncounted (hg : Sha2Good vp ρ ((st, E), l)) {j₀ : Sha2R
   · exact (not_sha2BlkSrc_of_not_counted hj v).1 hv
   · exact (not_sha2BlkSrc_of_not_counted hj v).2 hv
 
+/-- **A new part of a block** whose rest is not drawn keeps a good state good. -/
+theorem sha2Good_bl' (hg : Sha2Good vp ρ ((st, E), l)) {i : Sha2BlkIdx vp}
+    {a : Bytes (sha2SliceLen vp i.2)} (h₀ : E (.inr (.inl i)) = none)
+    (l' : List (Sha2SigQuery vp))
+    (hl : ∀ q ∈ l', q ∈ l ∨ Sha2LogOk vp ρ (E.cacheQuery (.inr (.inl i)) a) q) :
+    Sha2Good vp ρ ((st, E.cacheQuery (.inr (.inl i)) a), l') := by
+  have hle : E ≤ E.cacheQuery (.inr (.inl i)) a := QueryCache.le_cacheQuery _ h₀
+  have hcnt : ∀ j, Sha2Role.Counted vp j →
+      (E.cacheQuery (.inr (.inl i)) a) (.inl j) = E (.inl j) := fun j _ =>
+    QueryCache.cacheQuery_of_ne _ _ (by simp)
+  have htl : E (.inr (.inr (.inl i))) = none := by
+    by_contra h
+    have := hg.inv.tlBl i (Option.ne_none_iff_isSome.1 h)
+    simp [h₀] at this
+  refine ⟨fun hb => hg.bad ?_, hg.inv.of_le hle hcnt fun i => QueryCache.cacheQuery_of_ne _ _
+    (by simp), fun h => hg.haz ((sha2Hazard_congr hcnt).1 h),
+    fun q hq => (hl q hq).elim (fun hq => (hg.log q hq).mono hle) id⟩
+  obtain ⟨j, v, v', hv, hv', hne⟩ := hb
+  exact ⟨j, v, v', (sha2Src_bl_add_of_tl_none a htl j v).1 hv,
+    (sha2Src_bl_add_of_tl_none a htl j v').1 hv', hne⟩
+
 /-- **A new part of a block** keeps a good state good, with a block query at the root logged. -/
 theorem sha2Good_bl (hg : Sha2Good vp ρ ((st, E), l)) {x : Sha2HmsgIn vp} {c : ℕ}
     (hc : c < sha2MgfBlocks vp) (hx : x.2.2.1 = ρ) {a : Bytes (sha2SliceLen vp c)}
@@ -131,29 +152,14 @@ theorem sha2Good_bl (hg : Sha2Good vp ρ ((st, E), l)) {x : Sha2HmsgIn vp} {c : 
     rcases hE with ⟨h, rfl⟩ | ⟨-, rfl⟩
     · simp [h]
     · simp [QueryCache.cacheQuery_self]
-  rcases hE with ⟨-, rfl⟩ | ⟨h₀, rfl⟩
-  · refine ⟨hg.bad, hg.inv, hg.haz, fun q hq => ?_⟩
+  have hl : ∀ q ∈ l ++ [.blk x c hc], q ∈ l ∨ Sha2LogOk vp ρ E' q := fun q hq => by
     rcases List.mem_append.1 hq with hq | hq
-    · exact hg.log q hq
+    · exact Or.inl hq
     · obtain rfl := List.mem_singleton.1 hq
-      exact ⟨hx, hsome⟩
-  have hle : E ≤ E.cacheQuery (.inr (.inl (x, c))) a := QueryCache.le_cacheQuery _ h₀
-  have hcnt : ∀ j, Sha2Role.Counted vp j →
-      (E.cacheQuery (.inr (.inl (x, c))) a) (.inl j) = E (.inl j) := fun j _ =>
-    QueryCache.cacheQuery_of_ne _ _ (by simp)
-  have htl : E (.inr (.inr (.inl (x, c)))) = none := by
-    by_contra h
-    have := hg.inv.tlBl (x, c) (Option.ne_none_iff_isSome.1 h)
-    simp [h₀] at this
-  refine ⟨fun hb => hg.bad ?_, hg.inv.of_le hle hcnt fun i => QueryCache.cacheQuery_of_ne _ _
-    (by simp), fun h => hg.haz ((sha2Hazard_congr hcnt).1 h), fun q hq => ?_⟩
-  · obtain ⟨j, v, v', hv, hv', hne⟩ := hb
-    exact ⟨j, v, v', (sha2Src_bl_add_of_tl_none a htl j v).1 hv,
-      (sha2Src_bl_add_of_tl_none a htl j v').1 hv', hne⟩
-  · rcases List.mem_append.1 hq with hq | hq
-    · exact (hg.log q hq).mono hle
-    · obtain rfl := List.mem_singleton.1 hq
-      exact ⟨hx, hsome⟩
+      exact Or.inr ⟨hx, hsome⟩
+  rcases hE with ⟨-, rfl⟩ | ⟨h₀, rfl⟩
+  · exact ⟨hg.bad, hg.inv, hg.haz, fun q hq => (hl q hq).elim (hg.log q) id⟩
+  · exact sha2Good_bl' hg h₀ _ hl
 
 /-- In a good state, no source sits at the outer string of an inner digest whose `PRF_msg` value is
 not drawn. -/
@@ -284,6 +290,133 @@ theorem sha2Good_role_outer (hg : Sha2Good vp ρ ((st, E), l)) {k : Bytes vp.par
   · rcases sha2Hazard_cacheQuery_outer v h with h | ⟨o, msg, he⟩
     · exact hg.haz h
     · exact hnoin o msg he
+
+/-- **The simulator's step at an MGF1 string it routes** keeps a good state good: the part of the
+block, then its rest, recorded in the memo. -/
+theorem sha2Good_sim_route (hg : Sha2Good vp ρ ((st, E), l)) {x : Sha2HmsgIn vp}
+    {d : Bytes (sha2Dl vp)} {c : ℕ} (hm : st.memo (sha2BlkRole vp x d c) = none)
+    (hx : st.revH (x.1, x.2.1, d) = some x) (hc : c < sha2MgfBlocks vp)
+    {a : Bytes (sha2SliceLen vp c)} {b : Bytes (sha2Dl vp - sha2SliceLen vp c)}
+    {E₁ E₂ : (sha2ExtSpec vp).QueryCache}
+    (h₁ : (E (.inr (.inl (x, c))) = some a ∧ E₁ = E) ∨
+      (E (.inr (.inl (x, c))) = none ∧ E₁ = E.cacheQuery (.inr (.inl (x, c))) a))
+    (h₂ : (E₁ (.inr (.inr (.inl (x, c)))) = some b ∧ E₂ = E₁) ∨
+      (E₁ (.inr (.inr (.inl (x, c)))) = none ∧ E₂ = E₁.cacheQuery (.inr (.inr (.inl (x, c)))) b)) :
+    Sha2Good vp ρ ((sha2MemoUpd st (sha2BlkRole vp x d c) (sha2BlkVal vp a b), E₂), l) := by
+  obtain ⟨-, -, hd⟩ := hg.inv.revH _ _ d x hx
+  -- The rest of the block was not drawn: its memo entry would answer the string.
+  have hE1 : ∀ i, E₁ (.inr (.inr (.inl i))) = E (.inr (.inr (.inl i))) := fun i => by
+    rcases h₁ with ⟨-, rfl⟩ | ⟨-, rfl⟩
+    · rfl
+    · exact QueryCache.cacheQuery_of_ne _ _ (by simp)
+  have htl : E₁ (.inr (.inr (.inl (x, c)))) = none := by
+    rw [hE1]
+    by_contra h
+    obtain ⟨d', -, hd', hm'⟩ := hg.inv.tlMemo (x, c) (Option.ne_none_iff_isSome.1 h)
+    change E (.inl (sha2DigRole vp x)) = some d' at hd'
+    obtain rfl := Option.some.inj (hd'.symm.trans hd)
+    change (st.memo (sha2BlkRole vp x d' c)).isSome at hm'
+    rw [hm] at hm'
+    cases hm'
+  rcases h₂ with ⟨h, -⟩ | ⟨-, rfl⟩
+  · rw [htl] at h
+    cases h
+  have hg₁ : Sha2Good vp ρ ((st, E₁), l) := by
+    rcases h₁ with ⟨-, rfl⟩ | ⟨h₀, rfl⟩
+    · exact hg
+    · exact sha2Good_bl' hg h₀ l fun q hq => Or.inl hq
+  have hle₁ : E ≤ E₁ := by
+    rcases h₁ with ⟨-, rfl⟩ | ⟨h₀, rfl⟩
+    · exact le_rfl
+    · exact QueryCache.le_cacheQuery _ h₀
+  have hbl : E₁ (.inr (.inl (x, c))) = some a := by
+    rcases h₁ with ⟨h, rfl⟩ | ⟨-, rfl⟩
+    · exact h
+    · exact QueryCache.cacheQuery_self _ _ _
+  have hd₁ : E₁ (.inl (sha2DigRole vp x)) = some d := hle₁ hd
+  set E₂ := E₁.cacheQuery (.inr (.inr (.inl (x, c)))) b with hE₂
+  have hle₂ : E₁ ≤ E₂ := QueryCache.le_cacheQuery _ htl
+  have hcnt : ∀ j, Sha2Role.Counted vp j → E₂ (.inl j) = E₁ (.inl j) := fun j _ =>
+    QueryCache.cacheQuery_of_ne _ _ (by simp)
+  set j₀ := sha2BlkRole vp x d c with hj₀
+  set v₀ : (sha2RoleSpec vp).Range j₀ := sha2BlkVal vp a b with hv₀
+  have hsrc : ∀ j v, Sha2Src (sha2MemoUpd st j₀ v₀, E₂) j v ↔ Sha2Src (st, E₁) j v ∨
+      (⟨j, v⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨j₀, v₀⟩ := fun j v => by
+    rw [sha2Src_memo_add (st := st) (E := E₂) v₀ rfl hm j v,
+      sha2Src_tl_add hc b htl hbl hd₁ j v]
+    tauto
+  have hnone : ∀ v, ¬Sha2Src (st, E₁) j₀ v := by
+    intro v hv
+    have hnoE : E₁ (.inl j₀) = none := by
+      by_contra h
+      exact hg₁.haz (Or.inr (Or.inl ⟨x, d, c, hc, hd₁, Option.ne_none_iff_isSome.1 h⟩))
+    have hnoB : ∀ v, ¬Sha2BlkSrc E₁ j₀ v := by
+      rintro v ⟨x', c', d', a', b', h1, h2, -, hr', hd', -, hb', -⟩
+      obtain ⟨d'', -, hd'', hm''⟩ := hg₁.inv.tlMemo (x', c') (by simp [hb'])
+      change E₁ (.inl (sha2DigRole vp x')) = some d'' at hd''
+      obtain rfl := Option.some.inj (hd''.symm.trans hd')
+      change (st.memo (sha2BlkRole vp x' d'' c')).isSome at hm''
+      have hj' : sha2BlkRole vp x' d'' c' = j₀ := by
+        simp only [hj₀, sha2BlkRole, h1, h2, ← hr']
+      rw [hj', hm] at hm''
+      cases hm''
+    rcases hv with hv | hv | hv | hv
+    · rw [hnoE] at hv
+      cases hv
+    · rw [hm] at hv
+      cases hv
+    · exact hnoB v hv
+    · exact hv.elim
+  refine ⟨not_sha2Bad_of_src_add hsrc hg₁.bad hnone, ?_,
+    fun h => hg₁.haz ((sha2Hazard_congr hcnt).1 h), fun q hq => (hg₁.log q hq).mono hle₂⟩
+  have hinv := hg₁.inv
+  have hmemo : ∀ j w, st.memo j = some w → (sha2MemoUpd st j₀ v₀).memo j = some w :=
+    fun j w h => cacheQuery_apply_of_some_of_none hm v₀ h
+  exact {
+    revH := fun r' s' d' x' h => by
+      obtain ⟨h1, h2, h3⟩ := hinv.revH r' s' d' x' h
+      exact ⟨h1, h2, hle₂ h3⟩
+    revI := fun k e o msg h => hle₂ (hinv.revI k e o msg h)
+    tlBl := fun i h => by
+      by_cases hi : i = (x, c)
+      · subst hi
+        exact (Option.isSome_iff_exists.2 ⟨a, hle₂ hbl⟩)
+      · have h' : (E₁ (.inr (.inr (.inl i)))).isSome := by
+          rwa [show E₂ (.inr (.inr (.inl i))) = E₁ (.inr (.inr (.inl i))) from
+            QueryCache.cacheQuery_of_ne _ _ (by simpa using hi)] at h
+        obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.1 (hinv.tlBl i h')
+        exact Option.isSome_iff_exists.2 ⟨a', hle₂ ha'⟩
+    tlMemo := fun i h => by
+      by_cases hi : i = (x, c)
+      · subst hi
+        refine ⟨d, hc, hle₂ hd₁, ?_⟩
+        exact Option.isSome_iff_exists.2 ⟨v₀, QueryCache.cacheQuery_self _ _ _⟩
+      · have h' : (E₁ (.inr (.inr (.inl i)))).isSome := by
+          rwa [show E₂ (.inr (.inr (.inl i))) = E₁ (.inr (.inr (.inl i))) from
+            QueryCache.cacheQuery_of_ne _ _ (by simpa using hi)] at h
+        obtain ⟨d', hc', hd', hm'⟩ := hinv.tlMemo i h'
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hm'
+        exact ⟨d', hc', hle₂ hd', Option.isSome_iff_exists.2 ⟨w, hmemo _ w hw⟩⟩
+    memoSrc := fun j v h => by
+      change st.memo.cacheQuery j₀ v₀ j = some v at h
+      rcases (cacheQuery_eq_some_iff_of_none hm v₀ j v).1 h with h | h
+      · rcases hinv.memoSrc j v h with h | h | h
+        · exact Or.inl (hle₂ h)
+        · exact Or.inr (Or.inl (sha2BlkSrc_mono hle₂ h))
+        · exact Or.inr (Or.inr (sha2OutSrc_mono hle₂ h))
+      · cases h
+        exact Or.inr (Or.inl ⟨x, c, d, a, b, rfl, rfl, hc, rfl, hle₂ hd₁,
+          hle₂ hbl, QueryCache.cacheQuery_self _ _ _, rfl⟩)
+    memoInner := fun k o msg => by
+      change st.memo.cacheQuery j₀ v₀ (.inner k o msg) = none
+      rw [QueryCache.cacheQuery_of_ne _ _ (by simp [hj₀, sha2BlkRole])]
+      exact hinv.memoInner k o msg
+    digRevH := fun r' s' rest' v h hn => by
+      rw [hcnt (.hmsg r' s' rest') trivial] at h
+      exact hinv.digRevH r' s' rest' v h hn
+    innerRevI := fun k o msg e h => by
+      rw [hcnt (.inner k o msg) trivial] at h
+      exact hinv.innerRevI k o msg e h }
 
 end Small
 
