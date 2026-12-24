@@ -13,7 +13,24 @@ import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 /-!
 # The simulated world of the SHA-2 roles is the typed random oracle model
 
-DOC
+The simulated world of the SHA-2 roles keeps two kinds of tables in one random oracle on the
+extended interface `sha2ExtSpec`: the tables the three typed oracles of the random-oracle scheme
+already answer (the tweakable hash, `H_msg` and `PRF_msg`) and the tables only the simulation
+reads. This file splits them.
+
+* `sha2TypedExtImpl` answers the extended interface with the typed oracles of `hashSpec` where
+  it can: role `thash` queries by the typed tweakable hash, MGF1 block `c < B` of the `H_msg`
+  input `x` by part `c` of the typed `H_msg` answer at `x`, and outer HMAC reads by the typed
+  `PRF_msg`. Every other entry lives in a private lazy table in its state.
+* `sha2TouchImpl` is the extended random oracle that reads every block of an `H_msg` row before
+  any one of them.
+* `map_run_simulateQ_sha2TypedExtWorld`: on every program, the typed world, with its private
+  table merged into the typed caches by `sha2Merge`, has the law of the touching world.
+* `fst_map_run_simulateQ_sha2TouchWorld`: the extra block reads of the touching world leave the
+  law of the result unchanged.
+
+The row of an `H_msg` input is uniform: `run_simulateQ_romImpl_mapM_extBl_range` reads `B`
+uncached blocks as one uniform string of `B` blocks, cut by `chopList` (`Sha2Split`).
 -/
 
 public section
