@@ -418,6 +418,161 @@ theorem sha2Good_sim_route (hg : Sha2Good vp ρ ((st, E), l)) {x : Sha2HmsgIn vp
       rw [hcnt (.inner k o msg) trivial] at h
       exact hinv.innerRevI k o msg e h }
 
+/-- A new inner digest makes a hazard only by meeting another inner digest under its key or an
+outer string holding an answer. -/
+theorem sha2Hazard_cacheQuery_inner {k o : Bytes vp.params.n} {msg : List Byte}
+    (h₀ : E (.inl (.inner k o msg)) = none) (u : (sha2RoleSpec vp).Range (.inner k o msg))
+    (h : Sha2Hazard vp ρ (E.cacheQuery (.inl (.inner k o msg)) u)) :
+    Sha2Hazard vp ρ E ∨ (∃ o' msg', E (.inl (.inner k o' msg')) = some u) ∨
+      (E (.inl (.outer k u))).isSome := by
+  have hh : ∀ r s rest, (E.cacheQuery (.inl (.inner k o msg)) u) (.inl (.hmsg r s rest)) =
+      E (.inl (.hmsg r s rest)) := fun _ _ _ => QueryCache.cacheQuery_of_ne _ _ (by simp)
+  have ho : ∀ k' e, (E.cacheQuery (.inl (.inner k o msg)) u) (.inl (.outer k' e)) =
+      E (.inl (.outer k' e)) := fun _ _ => QueryCache.cacheQuery_of_ne _ _ (by simp)
+  have hi : ∀ {k' o' msg' e}, (E.cacheQuery (.inl (.inner k o msg)) u) (.inl (.inner k' o' msg'))
+      = some e → (k' = k ∧ o' = o ∧ msg' = msg ∧ e = u) ∨ E (.inl (.inner k' o' msg')) = some e :=
+    fun {k' o' msg' e} h' => by
+      rcases (cacheQuery_eq_some_iff_of_none h₀ u _ e).1 h' with h' | h'
+      · exact Or.inr h'
+      · simp only [Sigma.mk.injEq, Sum.inl.injEq, Sha2Role.inner.injEq] at h'
+        obtain ⟨⟨rfl, rfl, rfl⟩, h'⟩ := h'
+        exact Or.inl ⟨rfl, rfl, rfl, eq_of_heq h'⟩
+  simp only [Sha2Hazard, Sha2DigColl, Sha2BlkHit, Sha2RootHit, sha2DigRole, sha2BlkRole,
+    hh] at h
+  rcases h with h | h | ⟨k', o₁, o₂, m₁, m₂, e, hne, h₁, h₂⟩ | ⟨k', o', msg', e, he, hout⟩ | h
+  · exact Or.inl (Or.inl h)
+  · exact Or.inl (Or.inr (Or.inl h))
+  · rcases hi h₁ with ⟨rfl, rfl, rfl, rfl⟩ | h₁'
+    · rcases hi h₂ with ⟨-, rfl, rfl, -⟩ | h₂'
+      · exact absurd rfl hne
+      · exact Or.inr (Or.inl ⟨o₂, m₂, h₂'⟩)
+    rcases hi h₂ with ⟨rfl, rfl, rfl, rfl⟩ | h₂'
+    · exact Or.inr (Or.inl ⟨o₁, m₁, h₁'⟩)
+    · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨k', o₁, o₂, m₁, m₂, e, hne, h₁', h₂'⟩)))
+  · rw [ho] at hout
+    rcases hi he with ⟨rfl, rfl, rfl, rfl⟩ | he
+    · exact Or.inr (Or.inr hout)
+    · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inl ⟨k', o', msg', e, he, hout⟩))))
+  · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h))))
+
+/-- **A fresh inner digest** that meets no other inner digest under its key and no outer string
+holding an answer keeps a good state good. -/
+theorem sha2Good_sim_inner_fresh (hg : Sha2Good vp ρ ((st, E), l)) {k o : Bytes vp.params.n}
+    {msg : List Byte} (h₀ : E (.inl (.inner k o msg)) = none)
+    (u : (sha2RoleSpec vp).Range (.inner k o msg))
+    (hcoll : ∀ o' msg', E (.inl (.inner k o' msg')) ≠ some u)
+    (hout : E (.inl (.outer k u)) = none) :
+    Sha2Good vp ρ ((sha2RevIUpd st k o msg u, E.cacheQuery (.inl (.inner k o msg)) u), l) := by
+  set E' := E.cacheQuery (.inl (.inner k o msg)) u with hE'
+  have hle : E ≤ E' := QueryCache.le_cacheQuery _ h₀
+  have hrI : st.revI (k, u) = none := by
+    rcases h : st.revI (k, u) with _ | ⟨o', msg'⟩
+    · rfl
+    · exact absurd (hg.inv.revI k u o' msg' h) (hcoll o' msg')
+  have hst : sha2RevIUpd st k o msg u =
+      { st with revI := Function.update st.revI (k, u) (some (o, msg)) } := by
+    simp [sha2RevIUpd, hrI]
+  have hmemo : (sha2RevIUpd st k o msg u).memo = st.memo := by rw [hst]
+  have hold : ∀ j v, Sha2Src (st, E) j v → Sha2Src (st, E) j v := fun _ _ h => h
+  clear hold
+  -- The old sources at the inner string and at the outer string at `u`.
+  have hnoInner : ∀ v, ¬Sha2Src (st, E) (.inner k o msg) v := by
+    rintro v (hv | hv | hv | hv)
+    · rw [h₀] at hv
+      cases hv
+    · rw [hg.inv.memoInner] at hv
+      cases hv
+    · exact hv.elim
+    · exact hv.elim
+  have hnoOuter : ∀ v, ¬Sha2Src (st, E) (.outer k u) v := by
+    have hos : ∀ v, ¬Sha2OutSrc E (.outer k u) v := fun v ⟨o', msg', he, _⟩ => hcoll o' msg' he
+    rintro v (hv | hv | hv | hv)
+    · rw [hout] at hv
+      cases hv
+    · rcases hg.inv.memoSrc (.outer k u) v hv with h | h | h
+      · rw [hout] at h
+        cases h
+      · exact h.elim
+      · exact hos v h
+    · exact hv.elim
+    · exact hos v hv
+  have hbad : ¬sha2Bad (sha2RevIUpd st k o msg u, E') := by
+    cases hpr : E (.inr (.inr (.inr ⟨k, o, msg⟩))) with
+    | none =>
+        exact not_sha2Bad_of_src_add (sha2Src_role_add_of u hmemo h₀ hg.inv.tlDig
+          (fun k' o' msg' h => by cases h; exact hpr)) hg.bad hnoInner
+    | some w =>
+        refine not_sha2Bad_of_src_sub (fun j v =>
+          (⟨j, v⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨.inner k o msg, u⟩ ∨
+            (⟨j, v⟩ : (j : Sha2Role vp) × (sha2RoleSpec vp).Range j) = ⟨.outer k u, w⟩)
+          (fun j v h => ?_) hg.bad (fun j v v' h hv' => ?_) (fun j v v' h h' => ?_)
+        · rcases (sha2Src_inner_add_of_pr u hmemo h₀ hg.inv.tlDig hpr j v).1 h with h | h
+          · exact Or.inl h
+          · exact Or.inr h
+        · rcases h with h | h <;> cases h
+          · exact absurd hv' (hnoInner v')
+          · exact absurd hv' (hnoOuter v')
+        · rcases h with h | h <;> rcases h' with h' | h' <;> cases h <;> cases h' <;> rfl
+  refine ⟨hbad, ?_, ?_, fun q hq => (hg.log q hq).mono hle⟩
+  · exact {
+      revH := fun r s d x h => by
+        rw [hst] at h
+        obtain ⟨h1, h2, h3⟩ := hg.inv.revH r s d x h
+        exact ⟨h1, h2, hle h3⟩
+      revI := fun k' e o' msg' h => by
+        rw [hst] at h
+        change Function.update st.revI (k, u) (some (o, msg)) (k', e) = some (o', msg') at h
+        by_cases hke : (k', e) = (k, u)
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hke
+          rw [Function.update_self] at h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h).symm
+          exact QueryCache.cacheQuery_self _ _ _
+        · simp only [Function.update_apply] at h
+          split_ifs at h with hc
+          · exact absurd hc hke
+          · exact hle (hg.inv.revI k' e o' msg' h)
+      tlBl := fun i h => by
+        rw [show E' (.inr (.inr (.inl i))) = E (.inr (.inr (.inl i))) from
+          QueryCache.cacheQuery_of_ne _ _ (by simp)] at h
+        obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (hg.inv.tlBl i h)
+        exact Option.isSome_iff_exists.2 ⟨a, hle ha⟩
+      tlMemo := fun i h => by
+        rw [show E' (.inr (.inr (.inl i))) = E (.inr (.inr (.inl i))) from
+          QueryCache.cacheQuery_of_ne _ _ (by simp)] at h
+        obtain ⟨d, hc, hd, hm⟩ := hg.inv.tlMemo i h
+        exact ⟨d, hc, hle hd, by rw [hmemo]; exact hm⟩
+      memoSrc := fun j v h => by
+        rw [hmemo] at h
+        rcases hg.inv.memoSrc j v h with h | h | h
+        · exact Or.inl (hle h)
+        · exact Or.inr (Or.inl (sha2BlkSrc_mono hle h))
+        · exact Or.inr (Or.inr (sha2OutSrc_mono hle h))
+      memoInner := fun k' o' msg' => by rw [hmemo]; exact hg.inv.memoInner k' o' msg'
+      digRevH := fun r s rest v h hn => by
+        rw [show E' (.inl (.hmsg r s rest)) = E (.inl (.hmsg r s rest)) from
+          QueryCache.cacheQuery_of_ne _ _ (by simp)] at h
+        rw [hst]
+        exact hg.inv.digRevH r s rest v h hn
+      innerRevI := fun k' o' msg' e h => by
+        rw [hst]
+        change (Function.update st.revI (k, u) (some (o, msg)) (k', e)).isSome
+        simp only [Function.update_apply]
+        split_ifs with hke
+        · rfl
+        · by_cases hi : (Sha2Role.inner k' o' msg' : Sha2Role vp) = .inner k o msg
+          · obtain ⟨rfl, rfl, rfl⟩ := Sha2Role.inner.inj hi
+            rw [hE', QueryCache.cacheQuery_self] at h
+            exact absurd (by rw [Option.some.inj h]) hke
+          · rw [show E' (.inl (.inner k' o' msg')) = E (.inl (.inner k' o' msg')) from
+              QueryCache.cacheQuery_of_ne _ _ (by simpa using hi)] at h
+            exact hg.inv.innerRevI k' o' msg' e h }
+  · intro h
+    rcases sha2Hazard_cacheQuery_inner h₀ u h with h | ⟨o', msg', h⟩ | h
+    · exact hg.haz h
+    · exact hcoll o' msg' h
+    · rw [hout] at h
+      cases h
+
 end Small
 
 end SLHDSA.Security
