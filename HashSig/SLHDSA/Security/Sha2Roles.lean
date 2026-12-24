@@ -32,14 +32,14 @@ layout. This module names them, as the index type `Sha2Role` of a family of type
 answer, `PRF_msg` by an `inner` query and an `outer` query at its answer.
 
 The inner `H_msg` string and the MGF1 strings share a role because the router cannot tell them
-apart: it reads strings at the public seed alone, before `PK.root` is drawn, and an MGF1 string
+apart: it reads strings at the public seed alone, before PK.root is drawn, and an MGF1 string
 `R ‖ PK.seed ‖ d ‖ ctr` is the inner `H_msg` string at any root that begins `d`.
 
 ## The router
 
 `sha2Classify vp pkSeed x` reads a string `x` at the public seed by the first rule that applies:
 
-1. `x` is a tweakable-hash string at `PK.seed` with an honest address key: that `thash` role;
+1. `x` is a tweakable-hash string at PK.seed with an honest address key: that `thash` role;
 2. `x` is a string `R ‖ PK.seed ‖ rest` of the wide function: that `hmsg` role;
 3. `x` is an inner HMAC string: that `inner` role;
 4. `x` is an outer HMAC string: that `outer` role;
@@ -139,7 +139,7 @@ address key the `22` bytes after the block width of its function, the input bloc
 
 variable (pkSeed : (sha2Core vp).PkSeed)
 
-/-- **Rule 1**: a tweakable-hash string at `PK.seed` with an honest address key. -/
+/-- **Rule 1**: a tweakable-hash string at PK.seed with an honest address key. -/
 @[expose] def IsThashInput (x : Sha2Input) : Prop :=
   (decodeThash vp x).encode vp = x ∧ bytesOfList vp.params.n x.2 = pkSeed ∧
     IsHonestKey vp (sha2Core vp) (bytesOfList 22 (x.2.drop (sha2BlockLen x.1)))

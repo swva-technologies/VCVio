@@ -17,7 +17,7 @@ is dominated by the simulated world until bad (`sha2TImpl_dominatedUntilBad`).
 
 ## Main statements
 
-* `sha2TImpl_preservesInv`, `sha2TImpl_preservesBad`: the invariant and bad states persist.
+* `sha2TImpl_preservesInv`, `sha2TImpl_preservesBadInv`: the invariant and bad states persist.
 * `sha2TImpl_dominatedUntilBad`: the role world is dominated until bad.
 -/
 

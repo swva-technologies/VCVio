@@ -44,7 +44,7 @@ the reason FIPS 205 uses SHA-512 for `H`, `T_ℓ`, `H_msg` and `PRF_msg` at cate
 * `H_msg`: the inner query `R ‖ PK.seed ‖ PK.root ‖ M` of the wide function, whose digest `d`
   (its `32` or `64` bytes, `sha2DigestLen`) seeds the MGF1 queries `R ‖ PK.seed ‖ d ‖ ctr` for
   `ctr < ⌈m / |d|⌉`, whose digests, concatenated, are read at `m` bytes;
-* `PRF_msg`: HMAC of the wide function under `SK.prf`, zero-padded to the block width: the inner
+* `PRF_msg`: HMAC of the wide function under SK.prf, zero-padded to the block width: the inner
   query `(K ⊕ ipad) ‖ opt_rand ‖ M` and the outer query `(K ⊕ opad) ‖ d`, read at `n` bytes.
 
 `sha2RomScheme vp optRand pkSeedDist` is `romScheme` mapped through this evaluation.
@@ -65,7 +65,7 @@ open scoped ENNReal
 namespace SLHDSA.Concrete
 
 /-- **The FIPS SHA-2 bundle with `PRF` as a tweakable hash**: `sha2Primitives` with
-`PRF(PK.seed, SK.seed, ADRS)` the tweakable hash of the single block `SK.seed` at the address key
+`PRF(PK.seed, SK.seed, ADRS)` the tweakable hash of the single block SK.seed at the address key
 of `ADRS`, the layout FIPS 205 §11.2.1 gives `PRF`. It differs from `sha2Primitives` only at
 addresses outside the checked SHA-2 domain, where `sha2Primitives` returns the zero node. -/
 @[expose] def sha2RomPrimitives (p : Params) : Primitives p :=
@@ -91,7 +91,7 @@ open Concrete
 
 variable (vp : ValidatedParams)
 
-/-- The SHA-2 primitive context at validated parameters `vp`: `PK.seed`, `SK.seed`, `SK.prf` and
+/-- The SHA-2 primitive context at validated parameters `vp`: PK.seed, SK.seed, SK.prf and
 nodes of `n` bytes, address keys the `22`-byte compressed `ADRSc`. -/
 abbrev sha2Core : CorePrimitives vp.params := (sha2RomPrimitives vp.params).core
 
@@ -176,7 +176,7 @@ at `d`, their digests concatenated and read at `m` bytes. -/
     prefixBytes (sha2Dl vp) <$> sha2Query (sha2Wide vp, sha2MgfString vp r pkSeed d.toList ctr)
   pure (bytesOfList vp.params.m (bs.map Vector.toList).flatten)
 
-/-- `PRF_msg` over the SHA-2 oracle: HMAC under `SK.prf`, the inner query read at its digest, the
+/-- `PRF_msg` over the SHA-2 oracle: HMAC under SK.prf, the inner query read at its digest, the
 outer at `n` bytes. -/
 @[expose] noncomputable def sha2PrfMsgProg (skPrf optRand : Bytes vp.params.n)
     (msg : List Byte) : OracleComp (unifSpec + sha2Spec) (Bytes vp.params.n) := do

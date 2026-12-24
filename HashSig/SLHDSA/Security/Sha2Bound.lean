@@ -15,7 +15,7 @@ public import HashSig.SLHDSA.Security.EncodedTargets
 # SLH-DSA over SHA-256 and SHA-512 random oracles: the unforgeability bound
 
 FIPS 205 instantiates the hash functions of the SHA-2 parameter sets with SHA-256 and SHA-512 at
-the layouts of §11.2: the tweakable hash and `PRF` with `PK.seed` padded to a block, `PRF_msg` as
+the layouts of §11.2: the tweakable hash and `PRF` with PK.seed padded to a block, `PRF_msg` as
 HMAC, and `H_msg` as MGF1 over a digest of `R ‖ PK.seed ‖ PK.root ‖ M`.
 `HashSig.SLHDSA.Security.Sha2Model` states SLH-DSA with SHA-256 and SHA-512 as random oracles on
 byte strings at those layouts (`sha2RomScheme`, `sha2StrongAdvantage`), and
