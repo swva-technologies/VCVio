@@ -179,22 +179,6 @@ theorem sha2StepDom_sim_outer (k : Bytes vp.params.n) (e : Bytes (sha2Dl vp))
 
 /-! ## The step at an `hmsg` string -/
 
-/-- Two updates of a cache at different points commute. -/
-theorem cacheQuery_comm {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} (c : spec.QueryCache)
-    {t₁ t₂ : ι} (h : t₁ ≠ t₂) (u₁ : spec.Range t₁) (u₂ : spec.Range t₂) :
-    (c.cacheQuery t₁ u₁).cacheQuery t₂ u₂ = (c.cacheQuery t₂ u₂).cacheQuery t₁ u₁ := by
-  refine QueryCache.ext fun t => ?_
-  by_cases h₁ : t = t₁
-  · subst h₁
-    rw [QueryCache.cacheQuery_of_ne _ _ h, QueryCache.cacheQuery_self,
-      QueryCache.cacheQuery_self]
-  · by_cases h₂ : t = t₂
-    · subst h₂
-      rw [QueryCache.cacheQuery_self, QueryCache.cacheQuery_of_ne _ _ h₁,
-        QueryCache.cacheQuery_self]
-    · rw [QueryCache.cacheQuery_of_ne _ _ h₂, QueryCache.cacheQuery_of_ne _ _ h₁,
-        QueryCache.cacheQuery_of_ne _ _ h₁, QueryCache.cacheQuery_of_ne _ _ h₂]
-
 /-- A string the block parser reads as block `c` at the digest `d` is `d ‖ ctr_c`, with `c` one of
 the blocks of `H_msg`. -/
 theorem sha2BlockParse_eq_some {rest : List Byte} {d : Bytes (sha2Dl vp)} {c : ℕ}
@@ -340,8 +324,9 @@ theorem sha2StepDom_sim_block (x : Sha2HmsgIn vp) {c : ℕ} (hc : c < sha2MgfBlo
       rw [sha2Src_memo_add (j₀ := sha2BlkRole vp x d c) u rfl hm]
       have h₁ := sha2Src_blk_add (st := st) hc (e u).1 (e u).2 hA htl hd j w
       rw [show sha2BlkVal vp (e u).1 (e u).2 = u from e.symm_apply_apply u,
-        cacheQuery_comm E (t₁ := (.inr (.inr (.inl (x, c))) : (sha2ExtSpec vp).Domain))
-          (t₂ := .inr (.inl (x, c))) (by simp)] at h₁
+        QueryCache.cacheQuery_comm (cache := E)
+          (t := (.inr (.inr (.inl (x, c))) : (sha2ExtSpec vp).Domain))
+          (t' := .inr (.inl (x, c))) (by simp)] at h₁
       rw [h₁]
       tauto
 
