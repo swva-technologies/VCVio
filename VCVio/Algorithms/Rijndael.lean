@@ -25,9 +25,15 @@ The S-box is computed from its definition (inversion in `GF(2⁸)`, then the aff
 transcribed. `expandKey` and `encryptWithSchedule` separate the key schedule from the rounds,
 so a caller encrypting many blocks under one key computes the schedule once.
 
+`ctrKeystream` is counter mode (NIST SP 800-38A, Section 6.5): the encryptions of the counter
+blocks `iv + i`, read as big-endian integers modulo `2^(8 · blockBytes)` (the standard
+incrementing function applied to the whole block). XOR with it encrypts and decrypts.
+
 ## References
 
 - FIPS 197 (AES), Sections 5.1–5.2.
+- NIST SP 800-38A, *Recommendation for Block Cipher Modes of Operation*, Section 6.5 and
+  Appendix B.1 (counter mode).
 - J. Daemen and V. Rijmen, *The Design of Rijndael*, 2nd ed., 2020, Section 3.4 and
   Appendix B.3 (other block and key lengths).
 -/
@@ -201,5 +207,46 @@ zero; the output has `4 Nb` bytes. -/
 @[simp] theorem size_encryptBlock (s : Shape) (key block : ByteArray) :
     (encryptBlock s key block).size = s.blockBytes :=
   size_encryptWithSchedule s _ block
+
+/-- The `n`-byte big-endian encoding of `x mod 2^(8 n)`. -/
+@[expose] def toBytesBE (n x : Nat) : ByteArray :=
+  ⟨Array.ofFn (n := n) fun i => (x >>> (8 * (n - 1 - i.val))).toUInt8⟩
+
+/-- A byte string read as a big-endian integer. -/
+@[expose] def ofBytesBE (b : ByteArray) : Nat :=
+  b.foldl (fun acc x => 256 * acc + x.toNat) 0
+
+/-- Counter block `i` from the initial block `iv`: `iv + i` modulo `2^(8 · blockBytes)`,
+big-endian. -/
+@[expose] def counterBlock (s : Shape) (iv : ByteArray) (i : Nat) : ByteArray :=
+  toBytesBE s.blockBytes (ofBytesBE iv + i)
+
+/-- **Counter mode** (SP 800-38A, Section 6.5): the first `len` bytes of
+`E(T₀) ‖ E(T₁) ‖ ⋯` with `Tᵢ = counterBlock s iv i`. -/
+@[expose] def ctrKeystream (s : Shape) (key iv : ByteArray) (len : Nat) : ByteArray :=
+  let w := expandKey s key
+  let blocks := (len + s.blockBytes - 1) / s.blockBytes
+  (Nat.fold blocks (fun i _ out => out ++ encryptWithSchedule s w (counterBlock s iv i))
+    ByteArray.empty).extract 0 len
+
+/-- The concatenated counter-block encryptions are `blocks · blockBytes` bytes long. -/
+theorem size_fold_encrypt (s : Shape) (w : Array UInt8) (iv : ByteArray) (blocks : Nat) :
+    (Nat.fold blocks (fun i _ out => out ++ encryptWithSchedule s w (counterBlock s iv i))
+      ByteArray.empty).size = blocks * s.blockBytes := by
+  induction blocks with
+  | zero => simp
+  | succ n ih => rw [Nat.fold_succ, ByteArray.size_append, ih, size_encryptWithSchedule,
+      Nat.succ_mul]
+
+/-- The keystream has the requested length, for a shape with a nonempty block. -/
+@[simp] theorem size_ctrKeystream (s : Shape) (key iv : ByteArray) (len : Nat)
+    (hs : 0 < s.blockBytes) : (ctrKeystream s key iv len).size = len := by
+  simp only [ctrKeystream, ByteArray.size_extract, size_fold_encrypt]
+  have : len ≤ (len + s.blockBytes - 1) / s.blockBytes * s.blockBytes := by
+    have h := Nat.div_add_mod (len + s.blockBytes - 1) s.blockBytes
+    have h' := Nat.mod_lt (len + s.blockBytes - 1) hs
+    rw [Nat.mul_comm] at h
+    omega
+  omega
 
 end VCVio.Algorithms.Rijndael
