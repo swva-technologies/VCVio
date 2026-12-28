@@ -17,6 +17,9 @@ Known answers for `VCVio.Algorithms.Rijndael` and `VCVio.Algorithms.NistDrbg`:
   (key `00 01 …`, plaintext `00 11 22 … ff`);
 * Rijndael-256-256 against the two vectors of *The Design of Rijndael* (2nd ed., 2020),
   Appendix B.3: the zero key encrypting the zero block, then encrypting that ciphertext;
+* AES-128 counter mode against SP 800-38A, Appendix F.5.1 (the keystream is the ciphertext
+  XOR the plaintext), the counter wrapping from `ff … ff` to `00 … 00`, and a keystream length
+  that is not a multiple of the block;
 * the NIST submission harness's generator, seeded with `0, 1, …, 47`, against the seeds and
   messages of the first two tests that every PQCgenKAT_sign file shares (a 48-byte seed,
   then a message of `33 (i + 1)` bytes).
@@ -74,6 +77,18 @@ def run : IO Unit := do
   checkHex "Rijndael-256-256, Design of Rijndael B.3, second block"
     (Rijndael.rijndael256Encrypt zero c₀)
     "9843e807319c32ad1ea3935ef56a2ba96e4bf19c30e47d88a2b97cbbf2e159e7"
+  let sp := parseHex "2b7e151628aed2a6abf7158809cf4f3c"
+  let spIv := parseHex "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+  checkHex "AES-128-CTR, SP 800-38A F.5.1 keystream" (Rijndael.ctrKeystream .aes128 sp spIv 64)
+    "ec8cdf7398607cb0f2d21675ea9ea1e4362b7c3c6773516318a077d7fc5073ae\
+      6a2cc3787889374fbeb4c81b17ba6c44e89c399ff0f198c6d40a31db156cabfe"
+  checkHex "AES-128-CTR, counter wrap"
+    (Rijndael.ctrKeystream .aes128 (counting 16) ⟨Array.replicate 16 0xff⟩ 48)
+    "3c441f32ce07822364d7a2990e50bb13c6a13b37878f5b826f4f8162a1c8d879\
+      7346139595c0b41e497bbde365f42d0a"
+  checkHex "AES-128-CTR, partial last block"
+    (Rijndael.ctrKeystream .aes128 (counting 16) ⟨Array.replicate 16 0⟩ 40)
+    "c6a13b37878f5b826f4f8162a1c8d8797346139595c0b41e497bbde365f42d0a49d68753999ba68c"
   let s := NistDrbg.init (counting 48)
   let (seed₀, s) := NistDrbg.randomBytes s 48
   let (msg₀, s) := NistDrbg.randomBytes s 33
