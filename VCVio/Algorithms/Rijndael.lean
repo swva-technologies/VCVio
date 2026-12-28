@@ -29,6 +29,10 @@ so a caller encrypting many blocks under one key computes the schedule once.
 blocks `iv + i`, read as big-endian integers modulo `2^(8 · blockBytes)` (the standard
 incrementing function applied to the whole block). XOR with it encrypts and decrypts.
 
+`ctrXorKeystream` is the variant whose counter blocks are `iv ⊕ i` (the counter XORed into the
+whole block, big-endian), as MAYO's `AES-128-CTR(seed, iv, l)` derives its linear term. The two
+agree while `iv + i` does not carry out of the bytes `i` occupies, in particular for a zero IV.
+
 ## References
 
 - FIPS 197 (AES), Sections 5.1–5.2.
@@ -242,6 +246,40 @@ theorem size_fold_encrypt (s : Shape) (w : Array UInt8) (iv : ByteArray) (blocks
 @[simp] theorem size_ctrKeystream (s : Shape) (key iv : ByteArray) (len : Nat)
     (hs : 0 < s.blockBytes) : (ctrKeystream s key iv len).size = len := by
   simp only [ctrKeystream, ByteArray.size_extract, size_fold_encrypt]
+  have : len ≤ (len + s.blockBytes - 1) / s.blockBytes * s.blockBytes := by
+    have h := Nat.div_add_mod (len + s.blockBytes - 1) s.blockBytes
+    have h' := Nat.mod_lt (len + s.blockBytes - 1) hs
+    rw [Nat.mul_comm] at h
+    omega
+  omega
+
+/-- Counter block `i` from the initial block `iv`, XORed rather than added: `iv ⊕ i`, `i`
+written big-endian over the block (bits of `i` beyond the block are dropped). -/
+@[expose] def xorCounterBlock (s : Shape) (iv : ByteArray) (i : Nat) : ByteArray :=
+  ⟨Array.ofFn (n := s.blockBytes) fun j =>
+    iv[j.val]! ^^^ (i >>> (8 * (s.blockBytes - 1 - j.val))).toUInt8⟩
+
+/-- **Counter mode with an XORed counter**: the first `len` bytes of `E(T₀) ‖ E(T₁) ‖ ⋯` with
+`Tᵢ = xorCounterBlock s iv i`. -/
+@[expose] def ctrXorKeystream (s : Shape) (key iv : ByteArray) (len : Nat) : ByteArray :=
+  let w := expandKey s key
+  let blocks := (len + s.blockBytes - 1) / s.blockBytes
+  (Nat.fold blocks (fun i _ out => out ++ encryptWithSchedule s w (xorCounterBlock s iv i))
+    ByteArray.empty).extract 0 len
+
+/-- The concatenated XOR-counter block encryptions are `blocks · blockBytes` bytes long. -/
+theorem size_fold_encrypt_xor (s : Shape) (w : Array UInt8) (iv : ByteArray) (blocks : Nat) :
+    (Nat.fold blocks (fun i _ out => out ++ encryptWithSchedule s w (xorCounterBlock s iv i))
+      ByteArray.empty).size = blocks * s.blockBytes := by
+  induction blocks with
+  | zero => simp
+  | succ n ih => rw [Nat.fold_succ, ByteArray.size_append, ih, size_encryptWithSchedule,
+      Nat.succ_mul]
+
+/-- The XOR-counter keystream has the requested length, for a shape with a nonempty block. -/
+@[simp] theorem size_ctrXorKeystream (s : Shape) (key iv : ByteArray) (len : Nat)
+    (hs : 0 < s.blockBytes) : (ctrXorKeystream s key iv len).size = len := by
+  simp only [ctrXorKeystream, ByteArray.size_extract, size_fold_encrypt_xor]
   have : len ≤ (len + s.blockBytes - 1) / s.blockBytes * s.blockBytes := by
     have h := Nat.div_add_mod (len + s.blockBytes - 1) s.blockBytes
     have h' := Nat.mod_lt (len + s.blockBytes - 1) hs

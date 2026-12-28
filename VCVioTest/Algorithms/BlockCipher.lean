@@ -89,6 +89,16 @@ def run : IO Unit := do
   checkHex "AES-128-CTR, partial last block"
     (Rijndael.ctrKeystream .aes128 (counting 16) ⟨Array.replicate 16 0⟩ 40)
     "c6a13b37878f5b826f4f8162a1c8d8797346139595c0b41e497bbde365f42d0a49d68753999ba68c"
+  checkHex "AES-128-CTR with an XORed counter, SP 800-38A F.5.1 key and IV"
+    (Rijndael.ctrXorKeystream .aes128 sp spIv 64)
+    "ec8cdf7398607cb0f2d21675ea9ea1e4688412675f6fc11e39c4ed0a2aa11d08\
+      6872c0b36f62ba7634b8eb9550babf3e80d33eeafaac94c61cd445507a15f70c"
+  checkHex "AES-128-CTR with an XORed counter, all-ones IV, partial last block"
+    (Rijndael.ctrXorKeystream .aes128 (counting 16) ⟨Array.replicate 16 0xff⟩ 40)
+    "3c441f32ce07822364d7a2990e50bb13b6b5c2d82d8bd40fcf4ed8f4ae6e97ee76414946ae401144"
+  checkHex "AES-128-CTR with an XORed counter, zero IV: the added counter's keystream"
+    (Rijndael.ctrXorKeystream .aes128 (counting 16) ⟨Array.replicate 16 0⟩ 40)
+    "c6a13b37878f5b826f4f8162a1c8d8797346139595c0b41e497bbde365f42d0a49d68753999ba68c"
   let s := NistDrbg.init (counting 48)
   let (seed₀, s) := NistDrbg.randomBytes s 48
   let (msg₀, s) := NistDrbg.randomBytes s 33
